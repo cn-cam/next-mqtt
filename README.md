@@ -8,6 +8,7 @@ NextMQTT 是 OASIS MQTT 3.1.1 与 MQTT 5.0 规范的独立实现，提供异步 
 REST API、实时运维控制台，以及完整的 Docker / Kubernetes 部署资产。
 
 [![CI](https://github.com/cn-cam/next-mqtt/actions/workflows/ci.yml/badge.svg)](https://github.com/cn-cam/next-mqtt/actions/workflows/ci.yml)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/cn-cam/next-mqtt)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/)
 [![MQTT](https://img.shields.io/badge/MQTT-3.1.1%20%7C%205.0-660066.svg)](https://mqtt.org/)
