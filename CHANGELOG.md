@@ -5,6 +5,26 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.32.0] - 2026-11-30
+
+### Added
+
+- OTLP/HTTP JSON tracing behind `Tracing:Enabled`, with spans for CONNECT,
+  publish, local delivery and cluster receive. Head-based `SampleRatio`, a
+  bounded queue and a non-blocking exporter keep the publish path independent of
+  the collector.
+- `Logging:JsonConsole` switches stdout from the plain formatter to JSON with
+  scopes included.
+- Plugin lifecycle counters and duration histograms on `/metrics`
+  (`nextmqtt_plugin_*`).
+
+### Changed
+
+- Logs started by a client, publish or cluster receive carry `clientId`,
+  `nodeId` and `messageId` scopes.
+- Cluster publish messages carry an optional `traceParent`, so a message can be
+  followed across nodes.
+
 ## [0.31.0] - 2026-11-30
 
 ### Added
@@ -837,7 +857,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.32.0
 [0.31.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.31.0
 [0.30.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.30.0
 [0.29.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.29.0
