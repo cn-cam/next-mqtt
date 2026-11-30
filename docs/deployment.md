@@ -20,7 +20,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 Available tags:
 
 - `latest` — newest stable build from `main`
-- `0.28.0`, `0.28` — release tags
+- `0.29.0`, `0.29` — release tags
 - `sha-<commit>` — immutable commit builds
 
 Platforms: `linux/amd64`, `linux/arm64`.
@@ -196,7 +196,7 @@ Helm creates a secret with keys `admin-password`, `token-secret` and
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.28.0
+  --set image.tag=0.29.0
 ```
 
 Rolling restarts keep persistent sessions when the file stores are mounted and

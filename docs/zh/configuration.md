@@ -361,7 +361,8 @@ curl -s -X POST http://localhost:8080/api/v1/backup \
   "Plugins": {
     "Enabled": true,
     "Directory": "plugins",
-    "Authenticator": "MyCompany.Auth.MyAuthenticator"
+    "Authenticator": "MyCompany.Auth.MyAuthenticator",
+    "LifecycleTimeoutSeconds": 10
   }
 }
 ```
@@ -378,9 +379,15 @@ plugins/audit/
 | `Directory` | `plugins` | 递归扫描 `plugin.json` 的目录 |
 | `Authenticator` | – | 使用的 `IClientAuthenticator` 完整类型名 |
 | `Authorizer` | – | 使用的 `ITopicAuthorizer` 完整类型名 |
+| `LifecycleTimeoutSeconds` | `10` | 单次 `Initialize` 或 `Dispose` 回调的上限；`0` 表示不限制 |
 
 只有清单指向存在的程序集且契约版本匹配时才会加载，否则记录日志并跳过。插件以
 broker 权限运行——这是扩展机制，不是沙箱。
+
+热加载是原子的：清单、契约版本、程序集或初始化任一失败，新宿主会被丢弃，旧宿主与
+认证/授权钩子保持生效，API 通过 `failedReloads` 与 `lastError` 报告原因。启动路径仍是
+宽松的，会跳过坏插件。生命周期回调受 `LifecycleTimeoutSeconds` 约束；超时的回调会被
+拒绝并卸载其加载上下文，但同步回调无法强制中止，插件必须自己快速返回。
 
 ### NATS 桥接
 

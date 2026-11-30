@@ -5,6 +5,24 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.29.0] - 2026-11-30
+
+### Added
+
+- `Plugins:LifecycleTimeoutSeconds` (default 10) bounds each `Initialize` and
+  `Dispose` callback. A callback that exceeds it rejects the plugin and unloads
+  its load context; `0` disables the limit.
+- `GET /api/v1/plugins` reports `failedReloads` and `lastError`.
+
+### Changed
+
+- Plugin reload is atomic. A manifest, contract-version, assembly or
+  initialization failure discards the newly loaded host, keeps the previous host
+  and authenticator/authorizer hooks active, and reports the failure. Startup
+  stays lenient and skips a broken plugin.
+- Synchronous lifecycle callbacks cannot be aborted; the timeout only stops
+  waiting and unloads the context, so plugins must return quickly.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added
@@ -785,7 +803,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.29.0
 [0.28.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.28.0
 [0.27.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.27.0
 [0.26.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.26.0

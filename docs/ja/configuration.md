@@ -375,7 +375,8 @@ curl -s -X POST http://localhost:8080/api/v1/backup \
   "Plugins": {
     "Enabled": true,
     "Directory": "plugins",
-    "Authenticator": "MyCompany.Auth.MyAuthenticator"
+    "Authenticator": "MyCompany.Auth.MyAuthenticator",
+    "LifecycleTimeoutSeconds": 10
   }
 }
 ```
@@ -392,10 +393,18 @@ plugins/audit/
 | `Directory` | `plugins` | `plugin.json` を再帰的に探すディレクトリ |
 | `Authenticator` | – | 使用する `IClientAuthenticator` の完全型名 |
 | `Authorizer` | – | 使用する `ITopicAuthorizer` の完全型名 |
+| `LifecycleTimeoutSeconds` | `10` | 1 回の `Initialize` または `Dispose` の上限。`0` で無効 |
 
 マニフェストが実在するアセンブリを指し、契約バージョンが一致する場合だけ読み込みます。
 それ以外はログに残して飛ばします。プラグインは broker 権限で動作します。拡張機構で
 あり、サンドボックスではありません。
+
+リロードは原子的です。マニフェスト、契約バージョン、アセンブリ、初期化のいずれかが
+失敗すると、新しく読み込んだホストを破棄し、以前のホストとフックを維持したまま API が
+`failedReloads` と `lastError` で理由を返します。起動時は従来どおり寛容で、壊れた
+プラグインを飛ばします。ライフサイクルコールバックは `LifecycleTimeoutSeconds` で制限
+され、タイムアウトしたものは拒否してロードコンテキストを解放します。ただし同期
+コールバックは強制中断できないため、プラグイン側が速やかに戻る必要があります。
 
 ### NATS ブリッジ
 

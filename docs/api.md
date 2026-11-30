@@ -127,22 +127,29 @@ GET /api/v1/plugins
   "authorizerLoaded": false,
   "instances": 1,
   "reloads": 0,
+  "failedReloads": 0,
+  "lastError": null,
   "plugins": [
     { "name": "probe-auth", "version": "1.0.0", "directory": "/app/plugins/probe-auth", "assembly": "ProbeAuth" }
   ]
 }
 ```
 
-`POST /api/v1/plugins/reload` re-reads the `Plugins` section from configuration,
-rescans the directory, loads a new host, swaps the authenticator and authorizer,
-and then disposes and unloads the previous host. A plugin that disappears from
-disk falls back to the built-in implementation on the next reload; in-flight
+`POST /api/v1/plugins/reload` re-reads the `Plugins` section from configuration
+and loads a new host in strict mode. If a manifest, contract version, assembly or
+initialization fails, the new host is discarded, the previous host and hooks stay
+active, and the response reports the failure through `failedReloads` and
+`lastError`. On success the authenticator and authorizer are swapped, then the
+previous host is disposed and unloaded. A plugin that disappears from disk falls
+back to the built-in implementation on the next successful reload; in-flight
 requests finish against the old instance.
 
 Plugins that implement `IPluginLifecycle` receive `Initialize(PluginContext)`
 after construction and `Dispose()` before their load context is unloaded, so
-files, threads and sockets can be released deterministically. A plugin whose
-`Initialize` throws is skipped and logged; the rest keep loading.
+files, threads and sockets can be released deterministically. Both callbacks run
+under `LifecycleTimeoutSeconds`; a timeout rejects the plugin and unloads its
+context, but a synchronous callback cannot be forced to stop. A plugin whose
+`Initialize` throws is skipped and logged during startup, and rejects a reload.
 
 ### List clients
 

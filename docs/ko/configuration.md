@@ -373,7 +373,8 @@ curl -s -X POST http://localhost:8080/api/v1/backup \
   "Plugins": {
     "Enabled": true,
     "Directory": "plugins",
-    "Authenticator": "MyCompany.Auth.MyAuthenticator"
+    "Authenticator": "MyCompany.Auth.MyAuthenticator",
+    "LifecycleTimeoutSeconds": 10
   }
 }
 ```
@@ -390,10 +391,18 @@ plugins/audit/
 | `Directory` | `plugins` | `plugin.json`을 재귀 검색할 디렉터리 |
 | `Authenticator` | – | 사용할 `IClientAuthenticator` 전체 형식 이름 |
 | `Authorizer` | – | 사용할 `ITopicAuthorizer` 전체 형식 이름 |
+| `LifecycleTimeoutSeconds` | `10` | `Initialize` 또는 `Dispose` 한 번의 상한. `0`이면 비활성 |
 
 매니페스트가 실제 어셈블리를 가리키고 계약 버전이 맞을 때만 로드하며, 아니면 로그를
 남기고 건너뜁니다. 플러그인은 broker 권한으로 실행됩니다. 확장 수단이지 샌드박스가
 아닙니다.
+
+리로드는 원자적입니다. 매니페스트, 계약 버전, 어셈블리, 초기화 중 하나라도 실패하면
+새로 로드한 호스트를 버리고 이전 호스트와 훅을 유지하며, API가 `failedReloads`와
+`lastError`로 이유를 보고합니다. 시작 시에는 기존처럼 관대하게 깨진 플러그인을
+건너뜁니다. 라이프사이클 콜백은 `LifecycleTimeoutSeconds`로 제한되며, 시간 초과한
+콜백은 거부되고 로드 컨텍스트가 해제됩니다. 다만 동기 콜백은 강제 중단할 수 없으므로
+플러그인이 빠르게 반환해야 합니다.
 
 ### NATS 브리지
 

@@ -387,7 +387,8 @@ Plugins run in-process, in a collectible load context, and are discovered from
   "Plugins": {
     "Enabled": true,
     "Directory": "plugins",
-    "Authenticator": "MyCompany.Auth.MyAuthenticator"
+    "Authenticator": "MyCompany.Auth.MyAuthenticator",
+    "LifecycleTimeoutSeconds": 10
   }
 }
 ```
@@ -404,10 +405,19 @@ plugins/audit/
 | `Directory` | `plugins` | Folder scanned recursively for `plugin.json` |
 | `Authenticator` | – | Full type name of the `IClientAuthenticator` to use |
 | `Authorizer` | – | Full type name of the `ITopicAuthorizer` to use |
+| `LifecycleTimeoutSeconds` | `10` | Limit for one `Initialize` or `Dispose` callback; `0` disables it |
 
 A plugin is loaded only if its manifest names an existing assembly and the
 contract version matches; otherwise it is logged and skipped. Plugins run with
 broker privileges — this is an extension mechanism, not a sandbox.
+
+A reload is atomic: if a manifest, contract version, assembly or initialization
+fails, the newly loaded host is discarded, the previous host and hooks stay
+active, and the API reports `failedReloads` plus `lastError`. Startup stays
+lenient and skips a broken plugin. Lifecycle callbacks run under
+`LifecycleTimeoutSeconds`; a timed-out callback is rejected and its load context
+is unloaded, but a synchronous callback cannot be aborted, so plugins must
+return quickly.
 
 ### NATS bridge
 

@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.28.0 (2026-11-30). It records what was
+Verification snapshot for NextMQTT 0.29.0 (2026-11-30). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -20,9 +20,9 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 127 passed |
-| Server tests | 43 passed |
-| Total | 233 passed, 0 failed |
+| Broker tests | 131 passed |
+| Server tests | 44 passed |
+| Total | 238 passed, 0 failed |
 | Dashboard typecheck and build | Passed |
 | Documentation build (four locales) | Passed |
 | Documentation coverage, structure and i18n | Passed |
@@ -31,7 +31,7 @@ live on the [Benchmarks](/benchmarks) page.
 
 ## Cross-node verification
 
-Three-node Compose stack on one host, broker image `0.28.0`:
+Three-node Compose stack on one host, broker image `0.29.0`:
 
 | Test | Result |
 | --- | --- |

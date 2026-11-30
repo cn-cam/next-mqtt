@@ -126,19 +126,23 @@ GET /api/v1/plugins
   "authorizerLoaded": false,
   "instances": 1,
   "reloads": 0,
+  "failedReloads": 0,
+  "lastError": null,
   "plugins": [
     { "name": "probe-auth", "version": "1.0.0", "directory": "/app/plugins/probe-auth", "assembly": "ProbeAuth" }
   ]
 }
 ```
 
-`POST /api/v1/plugins/reload` 会重新读取配置中的 `Plugins` 段、重新扫描目录、加载
-新的宿主、替换认证器与授权器，然后释放并卸载旧宿主。磁盘上已消失的插件会在下次
-重载时回退到内置实现；正在处理的请求仍用旧实例完成。
+`POST /api/v1/plugins/reload` 会重新读取配置中的 `Plugins` 段，并以严格模式加载新宿主。
+清单、契约版本、程序集或初始化任一失败时，新宿主被丢弃，旧宿主与钩子保持生效，响应通过
+`failedReloads` 与 `lastError` 报告原因。成功后替换认证器与授权器，再释放并卸载旧宿主。
+磁盘上已消失的插件会在下次成功重载时回退到内置实现；正在处理的请求仍用旧实例完成。
 
 实现 `IPluginLifecycle` 的插件在构造后收到 `Initialize(PluginContext)`，在加载
-上下文卸载前收到 `Dispose()`，因此文件、线程与套接字可以被确定性地释放。
-`Initialize` 抛异常的插件会被跳过并记录日志，其余插件继续加载。
+上下文卸载前收到 `Dispose()`，因此文件、线程与套接字可以被确定性地释放。两个回调都受
+`LifecycleTimeoutSeconds` 限制；超时会拒绝该插件并卸载其上下文，但同步回调无法强制
+中止。启动时 `Initialize` 抛异常的插件会被跳过并记录日志，重载时则会让整次重载失败。
 
 ### 客户端列表
 

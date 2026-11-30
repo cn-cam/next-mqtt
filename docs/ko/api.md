@@ -127,21 +127,27 @@ GET /api/v1/plugins
   "authorizerLoaded": false,
   "instances": 1,
   "reloads": 0,
+  "failedReloads": 0,
+  "lastError": null,
   "plugins": [
     { "name": "probe-auth", "version": "1.0.0", "directory": "/app/plugins/probe-auth", "assembly": "ProbeAuth" }
   ]
 }
 ```
 
-`POST /api/v1/plugins/reload`는 구성의 `Plugins` 구역을 다시 읽고, 디렉터리를 다시
-검색하며, 새 호스트를 로드해 인증기와 인가기를 교체한 뒤 이전 호스트를 폐기하고
-언로드합니다. 디스크에서 사라진 플러그인은 다음 리로드에서 내장 구현으로 돌아가며,
-처리 중인 요청은 이전 인스턴스에서 완료됩니다.
+`POST /api/v1/plugins/reload`는 구성의 `Plugins` 구역을 다시 읽고 새 호스트를 엄격
+모드로 로드합니다. 매니페스트, 계약 버전, 어셈블리, 초기화 중 하나라도 실패하면 새
+호스트를 버리고 이전 호스트와 훅을 유지하며, `failedReloads`와 `lastError`로 이유를
+반환합니다. 성공하면 인증기와 인가기를 교체한 뒤 이전 호스트를 폐기하고 언로드합니다.
+디스크에서 사라진 플러그인은 다음 성공한 리로드에서 내장 구현으로 돌아가며, 처리 중인
+요청은 이전 인스턴스에서 완료됩니다.
 
 `IPluginLifecycle`을 구현한 플러그인은 생성 후 `Initialize(PluginContext)`를, 로드
 컨텍스트 언로드 전에 `Dispose()`를 받으므로 파일, 스레드, 소켓을 확실히 해제할 수
-있습니다. `Initialize`가 예외를 던진 플러그인은 건너뛰고 로그를 남기며 나머지는 계속
-로드합니다.
+있습니다. 두 콜백은 `LifecycleTimeoutSeconds`로 제한되며, 시간 초과한 플러그인은
+거부되고 컨텍스트가 해제됩니다. 다만 동기 콜백은 강제 중단할 수 없습니다. 시작 시
+`Initialize`가 예외를 던진 플러그인은 건너뛰고 로그를 남기며, 리로드 시에는 해당 리로드
+전체를 실패시킵니다.
 
 ### 클라이언트 목록
 

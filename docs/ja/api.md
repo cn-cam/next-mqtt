@@ -127,21 +127,27 @@ GET /api/v1/plugins
   "authorizerLoaded": false,
   "instances": 1,
   "reloads": 0,
+  "failedReloads": 0,
+  "lastError": null,
   "plugins": [
     { "name": "probe-auth", "version": "1.0.0", "directory": "/app/plugins/probe-auth", "assembly": "ProbeAuth" }
   ]
 }
 ```
 
-`POST /api/v1/plugins/reload` は構成の `Plugins` セクションを読み直し、ディレクトリを
-再走査し、新しいホストを読み込んで認証器と認可器を差し替え、その後で旧ホストを破棄
-してアンロードします。ディスクから消えたプラグインは次のリロードで組み込み実装に
+`POST /api/v1/plugins/reload` は構成の `Plugins` セクションを読み直し、新しいホストを
+厳格モードで読み込みます。マニフェスト、契約バージョン、アセンブリ、初期化のいずれかが
+失敗すると新しいホストを破棄し、以前のホストとフックを維持したまま `failedReloads` と
+`lastError` で理由を返します。成功時は認証器と認可器を差し替え、その後で旧ホストを破棄
+してアンロードします。ディスクから消えたプラグインは次の成功したリロードで組み込み実装に
 戻り、処理中のリクエストは旧インスタンスで完了します。
 
 `IPluginLifecycle` を実装するプラグインは、構築後に `Initialize(PluginContext)`、
 ロードコンテキストのアンロード前に `Dispose()` を受け取るため、ファイル、スレッド、
-ソケットを確実に解放できます。`Initialize` が例外を投げたプラグインはログに残して
-飛ばし、残りは読み込みを続けます。
+ソケットを確実に解放できます。両コールバックは `LifecycleTimeoutSeconds` で制限され、
+タイムアウトしたプラグインは拒否してコンテキストを解放しますが、同期コールバックは強制
+中断できません。起動時に `Initialize` が例外を投げたプラグインはログに残して飛ばし、
+リロード時はその回のリロード全体を失敗させます。
 
 ### クライアント一覧
 
