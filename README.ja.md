@@ -225,7 +225,7 @@ deploy/                  Docker、Compose、Kubernetes、Helm
 
 ## 独立性とコンプライアンス
 
-NextMQTT は独立したクリーンルームプロジェクトです。他の MQTT ブローカー製品の
+NextMQTT はゼロから実装した独立プロジェクトです。他の MQTT ブローカー製品の
 ソースコード、設定形式、ドキュメント文、ロゴ、商標を含まず、ベンダーとの提携も
 主張しません。ブランド規則は CI で機械的に強制されます。
 [AGENTS.md](AGENTS.md)、[TRADEMARKS.md](TRADEMARKS.md)、[NOTICE](NOTICE) を参照して

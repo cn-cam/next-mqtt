@@ -17,7 +17,7 @@ and the trade-offs.
    Session takeover is explicit and race-free within a node.
 4. **Control plane is replaceable.** The REST API and dashboard use the same
    broker facade as the protocol engine; no private back doors.
-5. **Clean-room independence.** Behaviour follows the OASIS MQTT
+5. **Independent implementation.** Behaviour follows the OASIS MQTT
    specifications, not the internals of any other MQTT product.
 
 ## Component map

@@ -41,7 +41,7 @@ features:
     details: 멀티 아키텍처 이미지, Compose, Kustomize, Helm. 프로브와 오토스케일링.
   - icon: 🧼
     title: 독립 구현
-    details: 클린룸, Apache-2.0. 타사 Broker의 소스, 설정 형식, 로고, 상표를 포함하지 않습니다.
+    details: 처음부터 구현, Apache-2.0. 타사 Broker의 소스, 설정 형식, 로고, 상표를 포함하지 않습니다.
 ---
 
 ## 최근 추가

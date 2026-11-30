@@ -155,7 +155,7 @@ helm install nextmqtt deploy/helm/next-mqtt \
 
 ## 独立性与合规
 
-NextMQTT 是独立的净室实现。仓库中不包含任何第三方 MQTT Broker 产品的源代码、
+NextMQTT 是从零实现的独立版本。仓库中不包含任何第三方 MQTT Broker 产品的源代码、
 配置格式、文档文本、Logo 或商标，也不声称与任何厂商存在关联。
 品牌禁用规则由 CI 机械校验，详见 [AGENTS.md](AGENTS.md)、
 [TRADEMARKS.md](TRADEMARKS.md) 与 [NOTICE](NOTICE)。

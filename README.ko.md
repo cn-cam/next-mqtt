@@ -222,7 +222,7 @@ deploy/                  Docker, Compose, Kubernetes, Helm
 
 ## 독립성과 컴플라이언스
 
-NextMQTT는 독립적인 클린룸 프로젝트입니다. 다른 MQTT 브로커 제품의 소스 코드, 설정
+NextMQTT는 처음부터 직접 구현한 독립 프로젝트입니다. 다른 MQTT 브로커 제품의 소스 코드, 설정
 형식, 문서 문구, 로고, 상표를 포함하지 않으며 벤더와의 제휴를 주장하지 않습니다.
 브랜드 규칙은 CI에서 기계적으로 강제됩니다. [AGENTS.md](AGENTS.md),
 [TRADEMARKS.md](TRADEMARKS.md), [NOTICE](NOTICE)를 참고하십시오.

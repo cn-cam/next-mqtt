@@ -2,7 +2,7 @@
 
 ## Is NextMQTT a fork or reimplementation of an existing product?
 
-No. It is an independent clean-room implementation of the OASIS MQTT 3.1.1 and
+No. It is an independent implementation of the OASIS MQTT 3.1.1 and
 5.0 specifications. It contains no source code, documentation text,
 configuration format, logo or trademark from another MQTT broker, and it claims
 no affiliation or certification.

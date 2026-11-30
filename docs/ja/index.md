@@ -41,7 +41,7 @@ features:
     details: マルチアーキテクチャイメージ、Compose、Kustomize、Helm。プローブとオートスケール対応。
   - icon: 🧼
     title: 独立実装
-    details: クリーンルーム、Apache-2.0。他社 Broker のソース、設定形式、ロゴ、商標を含みません。
+    details: ゼロから実装、Apache-2.0。他社 Broker のソース、設定形式、ロゴ、商標を含みません。
 ---
 
 ## 最近の追加

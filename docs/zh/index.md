@@ -41,7 +41,7 @@ features:
     details: 多架构镜像、Docker Compose、Kustomize 清单与 Helm Chart，内置探针与自动扩缩容。
   - icon: 🧼
     title: 独立实现
-    details: 净室代码，Apache-2.0 许可，不包含任何第三方 Broker 的源码、配置格式、Logo 或商标。
+    details: 代码从零编写，Apache-2.0 许可，不包含任何第三方 Broker 的源码、配置格式、Logo 或商标。
 ---
 
 ## 最近更新

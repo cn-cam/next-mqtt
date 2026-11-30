@@ -216,7 +216,7 @@ deploy/                  Docker、Compose、Kubernetes、Helm 资产
 
 ## 独立性与合规
 
-NextMQTT 是独立的清室项目，不包含任何其他 MQTT Broker 产品的源代码、配置格式、
+NextMQTT 是独立项目，代码从零编写，不包含任何其他 MQTT Broker 产品的源代码、配置格式、
 文档文字、Logo 或商标，也不声称与任何 Broker 厂商存在关联。品牌规则由 CI 机械
 执行，见 [AGENTS.md](AGENTS.md)、[TRADEMARKS.md](TRADEMARKS.md) 与 [NOTICE](NOTICE)。
 

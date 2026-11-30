@@ -1,6 +1,6 @@
 # Security model
 
-NextMQTT is an independent, clean-room implementation. Security reports and
+NextMQTT is an independent implementation. Security reports and
 hardening questions are welcome through the repository's private advisory
 channel.
 

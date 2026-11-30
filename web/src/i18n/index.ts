@@ -83,7 +83,7 @@ const en: Record<string, string> = {
   'login.feature2.text': 'See every node, its health and routing status in one place.',
   'login.feature3.title': 'Built for operators',
   'login.feature3.text': 'Publish test messages, revoke clients and inspect state safely.',
-  'login.footer': 'Independent clean-room project · Apache-2.0',
+  'login.footer': 'Independent implementation · Apache-2.0',
 
   'overview.title': 'Operations overview',
   'overview.subtitle': 'Live state of the broker and its cluster.',
@@ -452,7 +452,7 @@ const zh: Record<string, string> = {
   'login.feature2.text': '在一处查看全部节点、健康状态与路由信息。',
   'login.feature3.title': '为运维而生',
   'login.feature3.text': '安全地发布测试消息、踢除客户端、检查运行状态。',
-  'login.footer': '独立净室项目 · Apache-2.0',
+  'login.footer': '从零实现的独立版本 · Apache-2.0',
 
   'overview.title': '运行概览',
   'overview.subtitle': 'Broker 与集群的实时状态。',

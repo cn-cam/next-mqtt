@@ -41,7 +41,7 @@ features:
     details: Multi-architecture container image, Docker Compose, Kustomize manifests and a Helm chart with probes and autoscaling.
   - icon: 🧼
     title: Independent by design
-    details: Clean-room code, Apache-2.0, no third-party broker source, configuration formats, logos or trademarks.
+    details: Code written from scratch, Apache-2.0, no third-party broker source, configuration formats, logos or trademarks.
 ---
 
 ## Recent additions

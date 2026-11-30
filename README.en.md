@@ -227,7 +227,7 @@ The documentation site is available in **English, 简体中文, 日本語 and �
 
 ## Independence and compliance
 
-NextMQTT is an independent clean-room project. It contains no source code,
+NextMQTT is an independent project, written from scratch. It contains no source code,
 configuration format, documentation text, logo or trademark from any other
 MQTT broker product, and it claims no affiliation with any broker vendor.
 Brand-name rules are enforced mechanically in CI; see [AGENTS.md](AGENTS.md),

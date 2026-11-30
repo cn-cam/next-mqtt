@@ -66,7 +66,7 @@ const en: Labels = {
   prev: 'Previous',
   next: 'Next',
   edit: 'Edit this page',
-  footer: 'Apache-2.0 · Independent clean-room implementation',
+  footer: 'Apache-2.0 · Independent implementation',
   copyright: 'Copyright © 2026 NextMQTT contributors',
 }
 
@@ -100,7 +100,7 @@ const zh: Labels = {
   prev: '上一页',
   next: '下一页',
   edit: '编辑此页',
-  footer: 'Apache-2.0 · 独立净室实现',
+  footer: 'Apache-2.0 · 从零实现的独立版本',
   copyright: 'Copyright © 2026 NextMQTT contributors',
 }
 
@@ -134,7 +134,7 @@ const ja: Labels = {
   prev: '前へ',
   next: '次へ',
   edit: 'このページを編集',
-  footer: 'Apache-2.0 · 独立したクリーンルーム実装',
+  footer: 'Apache-2.0 · ゼロから実装した独立実装',
   copyright: 'Copyright © 2026 NextMQTT contributors',
 }
 
@@ -168,7 +168,7 @@ const ko: Labels = {
   prev: '이전',
   next: '다음',
   edit: '이 페이지 편집',
-  footer: 'Apache-2.0 · 독립적인 클린룸 구현',
+  footer: 'Apache-2.0 · 처음부터 구현한 독립 구현',
   copyright: 'Copyright © 2026 NextMQTT contributors',
 }
 
