@@ -5,6 +5,44 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.24.0] - 2026-11-30
+
+### Added
+
+- `Broker:OutboundBatchSize` (default 64) is the maximum number of queued
+  frames the connection writer encodes into one socket write and flush. Set it
+  to 1 to restore one write per frame. Batching only merges frames that are
+  already queued, so a single publish is still written immediately.
+
+### Changed
+
+- Publishing no longer allocates a GUID and a 32-character string for every
+  message. A cluster message id (`node:epoch:sequence`) is created only when a
+  shared group or a cluster forward needs it, and it stays unique across nodes
+  and restarts.
+- The properties of an inbound publish are copied once and shared by all
+  recipients on the node; only recipients that carry subscription identifiers
+  get their own copy. Subscription identifiers allocate lazily.
+- Cluster shared-group ownership checks query the shared index directly
+  (`HasSharedMatch`) instead of copying the full subscription table for every
+  message.
+- A publish that matches nothing returns a shared empty result instead of
+  allocating a match list.
+
+Paired runs on the same host and harness, three rounds each, median:
+
+| Scenario | 0.23.1 | 0.24.0 |
+| --- | --- | --- |
+| QoS 0, 50 clients × 2,000 messages, 64 B | 40,100 msg/s | 41,400 msg/s |
+| QoS 1, 20 clients × 500 messages | 4,360 msg/s | 4,410 msg/s |
+| Fan-out, 50 subscribers × 500 messages | 120,000 msg/s | 161,000 msg/s |
+| Fan-out, 200 subscribers × 500 messages | 150,000 msg/s | 244,000 msg/s |
+
+Broker CPU time for the fan-out runs fell from 0.75 s to 0.55 s at 50
+subscribers and from 3.33 s to 1.19 s at 200 subscribers. Other containers were
+running during the measurement, so the absolute rates are below the quiet-host
+reference in `docs/operations.md`; compare the two columns.
+
 ## [0.23.1] - 2026-11-27
 
 ### Fixed
@@ -635,7 +673,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.24.0
 [0.23.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.23.1
 [0.23.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.23.0
 [0.22.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.22.0

@@ -103,6 +103,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 {
   "Broker": {
     "MaxPacketSize": 1048576,
+    "OutboundBatchSize": 64,
     "MaxInflightMessages": 32,
     "MaxQueuedMessages": 1000,
     "MaxSubscriptionsPerSession": 1000,
@@ -119,6 +120,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | オプション | 既定 | 説明 |
 | --- | --- | --- |
 | `MaxPacketSize` | 1 MiB | 1 パケットの上限 |
+| `OutboundBatchSize` | 64 | 1 回の socket 書き込みにまとめるフレーム数。1 は逐次送信 |
 | `MaxInflightMessages` | 32 | 送信 QoS 1/2 のウィンドウ兼 Receive Maximum |
 | `MaxQueuedMessages` | 1000 | 永続セッションごとのオフラインキュー上限 |
 | `MaxSubscriptionsPerSession` | 1000 | セッションごとの購読数 |

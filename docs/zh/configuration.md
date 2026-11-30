@@ -101,6 +101,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 {
   "Broker": {
     "MaxPacketSize": 1048576,
+    "OutboundBatchSize": 64,
     "MaxInflightMessages": 32,
     "MaxQueuedMessages": 1000,
     "MaxSubscriptionsPerSession": 1000,
@@ -117,6 +118,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `MaxPacketSize` | 1 MiB | 单报文硬上限 |
+| `OutboundBatchSize` | 64 | 合并成一次 socket 写的帧数；1 表示逐帧发送 |
 | `MaxInflightMessages` | 32 | 出站 QoS 1/2 窗口，也是对端通告的 Receive Maximum |
 | `MaxQueuedMessages` | 1000 | 每个持久会话的离线队列上限 |
 | `MaxSubscriptionsPerSession` | 1000 | 每会话订阅配额 |

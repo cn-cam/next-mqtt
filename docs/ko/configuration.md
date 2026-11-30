@@ -103,6 +103,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 {
   "Broker": {
     "MaxPacketSize": 1048576,
+    "OutboundBatchSize": 64,
     "MaxInflightMessages": 32,
     "MaxQueuedMessages": 1000,
     "MaxSubscriptionsPerSession": 1000,
@@ -119,6 +120,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | 옵션 | 기본값 | 설명 |
 | --- | --- | --- |
 | `MaxPacketSize` | 1 MiB | 패킷당 상한 |
+| `OutboundBatchSize` | 64 | 한 번의 socket 쓰기로 합치는 프레임 수. 1이면 개별 전송 |
 | `MaxInflightMessages` | 32 | 송신 QoS 1/2 윈도이자 Receive Maximum |
 | `MaxQueuedMessages` | 1000 | 영속 세션당 오프라인 큐 상한 |
 | `MaxSubscriptionsPerSession` | 1000 | 세션당 구독 수 |

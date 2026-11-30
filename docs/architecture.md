@@ -126,6 +126,8 @@ and the trade-offs.
 - A publish produces a list of `(subscription, sharedGroup)` matches; the
   broker then aggregates matches per client to avoid duplicate delivery from
   overlapping filters.
+- `HasSharedMatch(group, topic)` answers the cluster's shared-group ownership
+  check from the shared index without copying the full subscription table.
 
 ### Sessions
 
@@ -165,6 +167,24 @@ QoS on delivery is `min(publish QoS, subscription QoS)`. The retain flag is
 cleared for live forwarding unless the subscription sets
 `retainAsPublished`. A subscription identifier from SUBSCRIBE is attached to
 delivered messages for MQTT 5 clients.
+
+A publish only allocates a cluster message id when it actually needs one: a
+matched shared group or a cluster forward. The id is
+`node:epoch:sequence`, unique across nodes and across restarts, and replaces
+the GUID allocated previously on every message. The properties of the incoming
+publish are copied once and shared by every recipient; a recipient with
+subscription identifiers gets its own copy.
+
+### Outbound writes
+
+Each connection has one bounded queue and one writer. The writer takes up to
+`Broker:OutboundBatchSize` frames that are already queued, encodes them into a
+reused buffer and issues one `WriteAsync` plus one `FlushAsync`. Batching only
+merges frames that are already pending, so a single publish is still written
+immediately; it removes one system call per frame under fan-out and backlogs.
+Set `OutboundBatchSize` to 1 to restore one write per frame. A batch also stops
+at 64 KiB, so a burst of large payloads does not pin a large buffer for the
+connection.
 
 ## QoS state machines
 
@@ -206,7 +226,8 @@ clustering is enabled.
 - One read loop and one write loop per connection.
 - `System.IO.Pipelines` reassembles frames without per-packet allocations for
   the framing layer.
-- A bounded channel (1024 frames) decouples routing from socket writes.
+- A bounded channel (1024 frames) decouples routing from socket writes; the
+  writer coalesces up to `OutboundBatchSize` queued frames per socket write.
 - Per-session inflight windows bound unacknowledged QoS traffic.
 - The maintenance loop prunes expired retained messages and sessions and
   triggers retransmissions.

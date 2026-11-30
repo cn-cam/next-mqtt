@@ -105,6 +105,7 @@ Setting `Http:WebSocketPort` equal to `Http:Port` disables the extra endpoint.
 {
   "Broker": {
     "MaxPacketSize": 1048576,
+    "OutboundBatchSize": 64,
     "MaxInflightMessages": 32,
     "MaxQueuedMessages": 1000,
     "MaxSubscriptionsPerSession": 1000,
@@ -121,6 +122,7 @@ Setting `Http:WebSocketPort` equal to `Http:Port` disables the extra endpoint.
 | Option | Default | Description |
 | --- | --- | --- |
 | `MaxPacketSize` | 1 MiB | Hard limit per packet |
+| `OutboundBatchSize` | 64 | Frames coalesced into one socket write; 1 sends every frame separately |
 | `MaxInflightMessages` | 32 | Outbound QoS 1/2 window and advertised receive maximum |
 | `MaxQueuedMessages` | 1000 | Offline queue per persistent session |
 | `MaxSubscriptionsPerSession` | 1000 | Subscription quota |

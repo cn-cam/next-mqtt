@@ -134,6 +134,25 @@ forwarder saturates at roughly 2,000 concurrent connections on this machine —
 above that, connects fail before they reach the broker. Run the generator inside
 the container network, or on a Linux host, to measure connection capacity.
 
+### 0.24.0 throughput improvements
+
+0.24.0 reduces per-message work in the publish path. This paired run used the
+same host and the same `nextmqtt bench` harness before and after the change,
+three runs each, median shown. Other containers were active, so the absolute
+rates are below the quiet-host reference above; compare the two columns.
+
+| Scenario | 0.23.1 | 0.24.0 |
+| --- | --- | --- |
+| QoS 0, 50 clients × 2,000 messages, 64 B | 40,100 msg/s | 41,400 msg/s |
+| QoS 1, 20 clients × 500 messages | 4,360 msg/s | 4,410 msg/s |
+| Fan-out, 50 subscribers × 500 messages | 120,000 msg/s | 161,000 msg/s |
+| Fan-out, 200 subscribers × 500 messages | 150,000 msg/s | 244,000 msg/s |
+
+Broker CPU time for the fan-out runs fell from 0.75 s to 0.55 s at 50
+subscribers and from 3.33 s to 1.19 s at 200 subscribers. Re-run the fan-out
+rows with `node web/bench-fanout.mjs 200 500` while the broker is running; the
+script uses the dashboard dependencies, so run `npm ci` in `web/` first.
+
 ## Session lifecycle
 
 - Persistent sessions live in memory and, when `Storage:Session:Mode` is `file`,

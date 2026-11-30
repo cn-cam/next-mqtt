@@ -106,6 +106,8 @@ NextMQTT 是模块化单体：一个进程、少量职责明确的组件，以�
 - 每客户端字典提供 O(1) 查找与断线清理。
 - 发布会产生 `(subscription, sharedGroup)` 匹配列表，Broker 再按客户端聚合，避免
   重叠过滤器造成重复投递。
+- `HasSharedMatch(group, topic)` 直接从共享索引回答集群的共享组归属检查，不复制整张
+  订阅表。
 
 ### 会话
 
@@ -141,6 +143,18 @@ PUBLISH ──► 校验主题/别名 ──► ACL 发布检查
 投递 QoS 为 `min(发布 QoS, 订阅 QoS)`。实时转发的 retain 标志默认清零，除非订阅设置
 了 `retainAsPublished`。SUBSCRIBE 的订阅标识会附加到投递给 MQTT 5 客户端的消息。
 
+只有确实需要时才分配集群消息 ID：命中共享组或需要跨节点转发。ID 形如
+`node:epoch:sequence`，跨节点、跨重启都唯一，取代了此前每条消息都分配的 GUID。
+入站发布的属性只复制一次，由所有接收者共享；带订阅标识的接收者再单独复制一份。
+
+### 出站写入
+
+每条连接有一个有界队列和一个写循环。写循环取出已排队的至多
+`Broker:OutboundBatchSize` 帧，编码进复用缓冲区，然后只发一次 `WriteAsync` 和一次
+`FlushAsync`。批量只合并已经积压的帧，单条发布仍会立即写出；在扇出和积压时省掉逐帧
+系统调用。把 `OutboundBatchSize` 设为 1 即恢复逐帧写入。单批还会在 64 KiB 处停止，
+避免大负载突发让连接长期占用大缓冲区。
+
 ## QoS 状态机
 
 **出站 QoS 1：** PUBLISH → PUBACK。未确认的报文按 `Broker:RetransmitInterval` 以
@@ -172,7 +186,8 @@ DUP=1 重传。
 
 - 每连接一个读循环、一个写循环。
 - `System.IO.Pipelines` 组帧，避免逐包拷贝。
-- 1024 帧的有界 Channel 解耦路由与 socket 写入。
+- 1024 帧的有界 Channel 解耦路由与 socket 写入；写循环每次最多合并
+  `OutboundBatchSize` 帧。
 - 会话 inflight 窗口限制未确认的 QoS 流量。
 - 维护循环清理过期保留消息与会话，并触发重传。
 - 丢弃与重传均有指标，过载可观测。
