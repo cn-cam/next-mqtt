@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NextMqtt.Core.Protocol;
 using NextMqtt.Core.Topics;
 
@@ -50,8 +51,9 @@ public readonly record struct SubscriptionMatch(Subscription Subscription, strin
 /// </remarks>
 public sealed class SubscriptionIndex
 {
-    /// <summary>Guards every dictionary and both tries.</summary>
-    private readonly object _gate = new();
+    /// <summary>Guards every dictionary and both tries; readers may match concurrently.</summary>
+    /// <remarks>发布只取读锁，订阅增删取写锁；共享组轮转游标用原子自增，读路径不写共享状态。</remarks>
+    private readonly ReaderWriterLockSlim _gate = new(LockRecursionPolicy.NoRecursion);
     /// <summary>Non-shared subscriptions, indexed by effective filter.</summary>
     private readonly TopicTrie<Subscription> _normal = new();
     /// <summary>Shared groups, indexed by filter so routing finds them by topic.</summary>
@@ -67,9 +69,15 @@ public sealed class SubscriptionIndex
     {
         get
         {
-            lock (_gate)
+            _gate.EnterReadLock();
+
+            try
             {
                 return _normal.Count + _sharedGroups.Values.Sum(group => group.Count);
+            }
+            finally
+            {
+                _gate.ExitReadLock();
             }
         }
     }
@@ -80,9 +88,15 @@ public sealed class SubscriptionIndex
     {
         get
         {
-            lock (_gate)
+            _gate.EnterReadLock();
+
+            try
             {
                 return _byClient.Count;
+            }
+            finally
+            {
+                _gate.ExitReadLock();
             }
         }
     }
@@ -93,7 +107,9 @@ public sealed class SubscriptionIndex
     {
         ArgumentNullException.ThrowIfNull(subscription);
 
-        lock (_gate)
+        _gate.EnterWriteLock();
+
+        try
         {
             RemoveCore(subscription.ClientId, subscription.Filter.Original);
 
@@ -123,6 +139,10 @@ public sealed class SubscriptionIndex
                 _normal.Add(subscription.EffectiveFilter, subscription);
             }
         }
+        finally
+        {
+            _gate.ExitWriteLock();
+        }
     }
 
     /// <summary>Removes one subscription by client and original filter text.</summary>
@@ -131,9 +151,15 @@ public sealed class SubscriptionIndex
     /// <param name="originalFilter">Filter exactly as subscribed.</param>
     public bool Remove(string clientId, string originalFilter)
     {
-        lock (_gate)
+        _gate.EnterWriteLock();
+
+        try
         {
             return RemoveCore(clientId, originalFilter);
+        }
+        finally
+        {
+            _gate.ExitWriteLock();
         }
     }
 
@@ -143,7 +169,9 @@ public sealed class SubscriptionIndex
     /// <returns>Removed subscriptions.</returns>
     public List<Subscription> RemoveAll(string clientId)
     {
-        lock (_gate)
+        _gate.EnterWriteLock();
+
+        try
         {
             if (!_byClient.TryGetValue(clientId, out var filters))
             {
@@ -167,6 +195,10 @@ public sealed class SubscriptionIndex
 
             return removed;
         }
+        finally
+        {
+            _gate.ExitWriteLock();
+        }
     }
 
     /// <summary>Finds subscriptions matching one topic, shared groups included.</summary>
@@ -174,14 +206,27 @@ public sealed class SubscriptionIndex
     /// <param name="topic">Concrete topic name.</param>
     public IReadOnlyList<SubscriptionMatch> Match(string topic)
     {
-        lock (_gate)
+        var results = new List<SubscriptionMatch>();
+        Match(topic, results);
+        return results;
+    }
+
+    /// <summary>Appends matches for one topic to a caller-owned buffer.</summary>
+    /// <remarks>热路径用池化列表避免每条发布分配；调用方负责清空与归还，且不得跨线程共享。</remarks>
+    /// <param name="topic">Concrete topic name.</param>
+    /// <param name="results">Buffer that receives the matches.</param>
+    public void Match(string topic, List<SubscriptionMatch> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        _gate.EnterReadLock();
+
+        try
         {
             if (_normal.Count == 0 && _sharedGroups.Count == 0)
             {
-                return Array.Empty<SubscriptionMatch>();
+                return;
             }
-
-            var results = new List<SubscriptionMatch>();
 
             foreach (var subscription in _normal.Match(topic))
             {
@@ -196,8 +241,10 @@ public sealed class SubscriptionIndex
                     results.Add(new SubscriptionMatch(member, group.Group));
                 }
             }
-
-            return results;
+        }
+        finally
+        {
+            _gate.ExitReadLock();
         }
     }
 
@@ -207,7 +254,9 @@ public sealed class SubscriptionIndex
     /// <param name="topic">Concrete topic name.</param>
     public bool HasSharedMatch(string group, string topic)
     {
-        lock (_gate)
+        _gate.EnterReadLock();
+
+        try
         {
             foreach (var shared in _sharedGroups.Values)
             {
@@ -221,6 +270,10 @@ public sealed class SubscriptionIndex
 
             return false;
         }
+        finally
+        {
+            _gate.ExitReadLock();
+        }
     }
 
     /// <summary>Lists one client's subscriptions.</summary>
@@ -228,11 +281,17 @@ public sealed class SubscriptionIndex
     /// <param name="clientId">Subscriber.</param>
     public List<Subscription> GetByClient(string clientId)
     {
-        lock (_gate)
+        _gate.EnterReadLock();
+
+        try
         {
             return _byClient.TryGetValue(clientId, out var filters)
                 ? filters.Values.ToList()
                 : [];
+        }
+        finally
+        {
+            _gate.ExitReadLock();
         }
     }
 
@@ -240,7 +299,9 @@ public sealed class SubscriptionIndex
     /// <remarks>心跳要带完整列表，所以这里返回深拷贝。</remarks>
     public List<Subscription> GetAll()
     {
-        lock (_gate)
+        _gate.EnterReadLock();
+
+        try
         {
             var results = _normal.ToList();
 
@@ -251,18 +312,28 @@ public sealed class SubscriptionIndex
 
             return results;
         }
+        finally
+        {
+            _gate.ExitReadLock();
+        }
     }
 
     /// <summary>Drops every subscription, for example on shutdown.</summary>
     /// <remarks>关闭时不逐个从 trie 删除，直接丢弃整个索引更快。</remarks>
     public void Clear()
     {
-        lock (_gate)
+        _gate.EnterWriteLock();
+
+        try
         {
             _normal.Clear();
             _sharedTrie.Clear();
             _sharedGroups.Clear();
             _byClient.Clear();
+        }
+        finally
+        {
+            _gate.ExitWriteLock();
         }
     }
 
@@ -315,6 +386,32 @@ public sealed class SubscriptionIndex
     private static string SharedKey(string group, string filter) => $"{group}\0{filter}";
 }
 
+/// <summary>Reuses match buffers between publishes so routing does not allocate one list per message.</summary>
+/// <remarks>每个发布线程租用一个列表，投递完成后清空归还；保留数量有上限，避免突发后长期占内存。</remarks>
+internal static class SubscriptionMatchPool
+{
+    /// <summary>Maximum idle buffers kept for reuse.</summary>
+    private const int MaxRetained = 256;
+    /// <summary>Idle buffers available to the next publish.</summary>
+    private static readonly ConcurrentBag<List<SubscriptionMatch>> Buffers = [];
+    /// <summary>Takes a cleared buffer.</summary>
+    /// <returns>A list owned by the caller until it is returned.</returns>
+    public static List<SubscriptionMatch> Rent()
+        => Buffers.TryTake(out var buffer) ? buffer : new List<SubscriptionMatch>(4);
+    /// <summary>Clears and returns a buffer.</summary>
+    /// <remarks>扇出很大时列表会变长；超限的缓冲直接丢弃，避免长期占用大数组。</remarks>
+    /// <param name="buffer">Buffer previously taken from <see cref="Rent"/>.</param>
+    public static void Return(List<SubscriptionMatch> buffer)
+    {
+        buffer.Clear();
+
+        if (buffer.Capacity <= 256 && Buffers.Count < MaxRetained)
+        {
+            Buffers.Add(buffer);
+        }
+    }
+}
+
 /// <summary>Round-robin membership for one shared subscription group.</summary>
 /// <remarks>组内按下标轮转，保证同组成员被均匀使用。</remarks>
 internal sealed class SharedSubscriptionGroup
@@ -358,6 +455,7 @@ internal sealed class SharedSubscriptionGroup
     }
 
     /// <summary>Returns the next member in rotation, or null when the group is empty.</summary>
+    /// <remarks>读取路径不持有写锁，因此游标用原子自增保证并发选择不重复。</remarks>
     public Subscription? Pick()
     {
         if (_members.Count == 0)
@@ -365,7 +463,7 @@ internal sealed class SharedSubscriptionGroup
             return null;
         }
 
-        var index = _next++ % _members.Count;
+        var index = (int)((uint)Interlocked.Increment(ref _next) % (uint)_members.Count);
         return _members[index];
     }
 }

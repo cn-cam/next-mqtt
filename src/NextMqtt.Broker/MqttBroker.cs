@@ -733,27 +733,36 @@ public sealed class MqttBroker : IAsyncDisposable
         }
 
         var messageId = default(string);
-        var matches = Subscriptions.Match(publish.Topic);
+        var matches = SubscriptionMatchPool.Rent();
 
-        if (matches.Count > 0)
+        try
         {
-            var hasShared = false;
+            Subscriptions.Match(publish.Topic, matches);
 
-            foreach (var match in matches)
+            if (matches.Count > 0)
             {
-                if (match.SharedGroup is not null)
+                var hasShared = false;
+
+                foreach (var match in matches)
                 {
-                    hasShared = true;
-                    break;
+                    if (match.SharedGroup is not null)
+                    {
+                        hasShared = true;
+                        break;
+                    }
                 }
-            }
 
-            if (hasShared && Cluster.Enabled)
-            {
-                messageId = NextMessageId();
-            }
+                if (hasShared && Cluster.Enabled)
+                {
+                    messageId = NextMessageId();
+                }
 
-            DeliverMatches(publish, matches, sourceClientId, messageId);
+                DeliverMatches(publish, matches, sourceClientId, messageId);
+            }
+        }
+        finally
+        {
+            SubscriptionMatchPool.Return(matches);
         }
 
         if (forwardToCluster && Cluster.Enabled)
@@ -806,18 +815,27 @@ public sealed class MqttBroker : IAsyncDisposable
         string sharedGroup,
         CancellationToken cancellationToken = default)
     {
-        var matches = Subscriptions.Match(publish.Topic)
-            .Where(match => string.Equals(match.SharedGroup, sharedGroup, StringComparison.Ordinal))
-            .ToList();
+        var matches = SubscriptionMatchPool.Rent();
 
-        if (matches.Count > 0)
+        try
         {
-            DeliverMatches(
-                publish,
-                matches,
-                sourceClientId: null,
-                messageId: null,
-                checkSharedOwnership: false);
+            Subscriptions.Match(publish.Topic, matches);
+            matches.RemoveAll(match =>
+                !string.Equals(match.SharedGroup, sharedGroup, StringComparison.Ordinal));
+
+            if (matches.Count > 0)
+            {
+                DeliverMatches(
+                    publish,
+                    matches,
+                    sourceClientId: null,
+                    messageId: null,
+                    checkSharedOwnership: false);
+            }
+        }
+        finally
+        {
+            SubscriptionMatchPool.Return(matches);
         }
 
         return ValueTask.CompletedTask;
@@ -837,27 +855,50 @@ public sealed class MqttBroker : IAsyncDisposable
         string? messageId,
         bool checkSharedOwnership = true)
     {
-        var deliveries = new Dictionary<string, DeliveryAggregate>(StringComparer.Ordinal);
+        if (matches.Count == 1)
+        {
+            var match = matches[0];
+
+            if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
+            {
+                return;
+            }
+
+            var session = Sessions.Get(match.Subscription.ClientId);
+            if (session is null)
+            {
+                return;
+            }
+
+            var single = new DeliveryAggregate();
+            Merge(single, match.Subscription, publish);
+
+            var message = BuildOutboundMessage(
+                publish,
+                single,
+                CopyOutboundProperties(publish.Properties));
+
+            if (session.Deliver(message))
+            {
+                DeliveryRate.Increment();
+            }
+
+            return;
+        }
+
+        var deliveries = new Dictionary<string, DeliveryAggregate>(
+            Math.Min(matches.Count, 16),
+            StringComparer.Ordinal);
         MqttProperties? baseProperties = null;
 
         foreach (var match in matches)
         {
+            if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
+            {
+                continue;
+            }
+
             var subscription = match.Subscription;
-
-            if (checkSharedOwnership
-                && match.SharedGroup is { } sharedGroup
-                && Cluster.Enabled
-                && !Cluster.OwnsSharedGroup(publish.Topic, sharedGroup, messageId!))
-            {
-                continue;
-            }
-
-            if (subscription.Options.NoLocal
-                && sourceClientId is not null
-                && string.Equals(subscription.ClientId, sourceClientId, StringComparison.Ordinal))
-            {
-                continue;
-            }
 
             if (!deliveries.TryGetValue(subscription.ClientId, out var aggregate))
             {
@@ -865,18 +906,7 @@ public sealed class MqttBroker : IAsyncDisposable
                 deliveries[subscription.ClientId] = aggregate;
             }
 
-            var qos = (MqttQoS)Math.Min((int)publish.QoS, (int)subscription.Options.QoS);
-            if (qos > aggregate.QoS)
-            {
-                aggregate.QoS = qos;
-            }
-
-            aggregate.RetainAsPublished |= subscription.Options.RetainAsPublished;
-
-            if (subscription.Identifier is { } identifier)
-            {
-                aggregate.AddIdentifier(identifier);
-            }
+            Merge(aggregate, subscription, publish);
         }
 
         foreach (var (clientId, aggregate) in deliveries)
@@ -895,6 +925,57 @@ public sealed class MqttBroker : IAsyncDisposable
             {
                 DeliveryRate.Increment();
             }
+        }
+    }
+
+    /// <summary>Applies shared-group ownership and noLocal rules to one match.</summary>
+    /// <remarks>返回 false 表示这条匹配不应投递，与旧循环里的 continue 等价。</remarks>
+    /// <param name="publish">Message being routed.</param>
+    /// <param name="match">One subscription match.</param>
+    /// <param name="sourceClientId">Publishing client, or null for remote messages.</param>
+    /// <param name="messageId">Stable id used for shared-group ownership.</param>
+    /// <param name="checkSharedOwnership">False when the message is already shared-scoped.</param>
+    private bool Accepts(
+        PublishPacket publish,
+        SubscriptionMatch match,
+        string? sourceClientId,
+        string? messageId,
+        bool checkSharedOwnership)
+    {
+        if (checkSharedOwnership
+            && match.SharedGroup is { } sharedGroup
+            && Cluster.Enabled
+            && !Cluster.OwnsSharedGroup(publish.Topic, sharedGroup, messageId!))
+        {
+            return false;
+        }
+
+        return !match.Subscription.Options.NoLocal
+            || sourceClientId is null
+            || !string.Equals(match.Subscription.ClientId, sourceClientId, StringComparison.Ordinal);
+    }
+
+    /// <summary>Merges one subscription's granted options into a delivery aggregate.</summary>
+    /// <remarks>QoS 取发布与订阅的较小值；RAP 取或；订阅标识去重合并。</remarks>
+    /// <param name="aggregate">Aggregate receiving the subscription.</param>
+    /// <param name="subscription">Matched subscription.</param>
+    /// <param name="publish">Message being routed.</param>
+    private static void Merge(
+        DeliveryAggregate aggregate,
+        Subscription subscription,
+        PublishPacket publish)
+    {
+        var qos = (MqttQoS)Math.Min((int)publish.QoS, (int)subscription.Options.QoS);
+        if (qos > aggregate.QoS)
+        {
+            aggregate.QoS = qos;
+        }
+
+        aggregate.RetainAsPublished |= subscription.Options.RetainAsPublished;
+
+        if (subscription.Identifier is { } identifier)
+        {
+            aggregate.AddIdentifier(identifier);
         }
     }
 

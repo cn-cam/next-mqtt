@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NextMqtt.Broker.Subscriptions;
 using NextMqtt.Core.Protocol;
 using NextMqtt.Core.Topics;
@@ -93,6 +94,87 @@ public class SubscriptionIndexTests
         index.AddOrReplace(Sub("c1", "jobs/#"));
 
         Assert.False(index.HasSharedMatch("work", "jobs/1"));
+    }
+
+    [Fact]
+    public void Match_appends_to_a_caller_buffer()
+    {
+        var index = new SubscriptionIndex();
+        index.AddOrReplace(Sub("c1", "a/#"));
+
+        var buffer = new List<SubscriptionMatch>();
+        index.Match("a/b", buffer);
+        index.Match("a/b", buffer);
+
+        Assert.Equal(2, buffer.Count);
+    }
+
+    [Fact]
+    public async Task Concurrent_match_and_mutation_is_safe()
+    {
+        var index = new SubscriptionIndex();
+
+        for (var i = 0; i < 50; i++)
+        {
+            index.AddOrReplace(Sub($"c{i}", "jobs/#"));
+        }
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var mismatches = 0;
+
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            var buffer = new List<SubscriptionMatch>();
+
+            while (!stop.IsCancellationRequested)
+            {
+                buffer.Clear();
+                index.Match("jobs/1", buffer);
+
+                if (buffer.Count is < 50 or > 70)
+                {
+                    Interlocked.Increment(ref mismatches);
+                }
+            }
+        })).ToArray();
+
+        var writer = Task.Run(() =>
+        {
+            var i = 0;
+
+            while (!stop.IsCancellationRequested)
+            {
+                var id = $"d{i++ % 20}";
+                index.AddOrReplace(Sub(id, "jobs/#"));
+                index.Remove(id, "jobs/#");
+            }
+        });
+
+        await Task.WhenAll([.. readers, writer]);
+
+        Assert.Equal(0, mismatches);    }
+
+    [Fact]
+    public void Concurrent_shared_picks_are_evenly_distributed()
+    {
+        var index = new SubscriptionIndex();
+        index.AddOrReplace(Sub("c1", "$share/work/jobs/#"));
+        index.AddOrReplace(Sub("c2", "$share/work/jobs/#"));
+        index.AddOrReplace(Sub("c3", "$share/work/jobs/#"));
+
+        var counts = new ConcurrentDictionary<string, int>();
+
+        Parallel.For(0, 3000, _ =>
+        {
+            var buffer = new List<SubscriptionMatch>();
+            index.Match("jobs/1", buffer);
+
+            var match = Assert.Single(buffer);
+            counts.AddOrUpdate(match.Subscription.ClientId, 1, (_, value) => value + 1);
+        });
+
+        Assert.Equal(3, counts.Count);
+        Assert.All(counts.Values, value => Assert.Equal(1000, value));
     }
 
     [Fact]
