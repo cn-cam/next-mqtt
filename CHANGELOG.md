@@ -5,6 +5,20 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.33.0] - 2026-11-30
+
+### Added
+
+- Per-address rate limits for `/api/v1`, with a separate login budget. Requests
+  over the limit receive `429` and `Retry-After`; `Admin:TrustForwardedFor`
+  supports deployments behind a trusted proxy.
+- Certificate hot reload for MQTT TLS and HTTPS through
+  `Server:Tls:CertificateReloadSeconds` and
+  `Server:Http:CertificateReloadSeconds`. New connections use the new
+  certificate; a failed reload keeps the current one.
+- Token secret rotation through `Admin:PreviousTokenSecrets`; tokens signed with
+  an old secret stay valid until they expire.
+
 ## [0.32.0] - 2026-11-30
 
 ### Added
@@ -857,7 +871,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.0
 [0.32.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.32.0
 [0.31.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.31.0
 [0.30.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.30.0

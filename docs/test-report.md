@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.32.0 (2026-11-30). It records what was
+Verification snapshot for NextMQTT 0.33.0 (2026-11-30). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -16,6 +16,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P5 | 0.30.0 | Drop reasons, latency histograms, session takeover and replica metrics | Complete |
 | P6 | 0.31.0 | On-disk format versions, legacy migration and newer-format rejection | Complete |
 | P7 | 0.32.0 | OTLP traces, correlated JSON logs and plugin lifecycle metrics | Complete |
+| P8 | 0.33.0 | Admin API rate limits, certificate hot reload and token rotation | Complete |
 
 ## Automated checks
 
@@ -24,8 +25,8 @@ live on the [Benchmarks](/benchmarks) page.
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
 | Broker tests | 139 passed |
-| Server tests | 50 passed |
-| Total | 252 passed, 0 failed |
+| Server tests | 55 passed |
+| Total | 257 passed, 0 failed |
 | Dashboard typecheck and build | Passed |
 | Documentation build (four locales) | Passed |
 | Documentation coverage, structure and i18n | Passed |
@@ -34,7 +35,7 @@ live on the [Benchmarks](/benchmarks) page.
 
 ## Cross-node verification
 
-Three-node Compose stack on one host, broker image `0.32.0`:
+Three-node Compose stack on one host, broker image `0.33.0`:
 
 | Test | Result |
 | --- | --- |
