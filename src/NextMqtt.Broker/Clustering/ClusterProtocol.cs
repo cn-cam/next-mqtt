@@ -165,6 +165,7 @@ public sealed record ClusterPropertyDto(
 /// <param name="Properties">MQTT 5 properties to preserve.</param>
 /// <param name="SharedGroup">Shared group the message was addressed to, or null for a normal fan-out.</param>
 /// <param name="RetainedAtUnix">Retention timestamp, so peers keep the originator's clock for last-write-wins.</param>
+/// <param name="TraceParent">W3C trace context of the origin span, or null when tracing is off.</param>
 public sealed record ClusterPublishMessage(
     string MessageId,
     string OriginNodeId,
@@ -176,7 +177,8 @@ public sealed record ClusterPublishMessage(
     bool Duplicate,
     ClusterPropertyDto[] Properties,
     string? SharedGroup = null,
-    long? RetainedAtUnix = null);
+    long? RetainedAtUnix = null,
+    string? TraceParent = null);
 
 /// <summary>Result of one forwarded publish batch.</summary>
 /// <remarks>接收端逐条路由；重复或不合法消息计入 <c>Skipped</c>，不会回滚已应用的消息。</remarks>

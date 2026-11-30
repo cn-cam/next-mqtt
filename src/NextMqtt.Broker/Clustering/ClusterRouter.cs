@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -81,6 +82,11 @@ public sealed class ClusterRouter : IClusterRouter
     /// <summary>True when a cluster secret and node id are configured.</summary>
     /// <remarks>关闭时路由退化为空操作，也不会启动心跳。</remarks>
     public bool Enabled => _options.Enabled;
+
+    /// <summary>Stable node identifier once started, or the configured value before then.</summary>
+    /// <remarks>启动前也能用于日志；未配置且未启动时返回 <c>standalone</c>。</remarks>
+    public string NodeId => _self?.NodeId
+        ?? (string.IsNullOrWhiteSpace(_options.NodeId) ? "standalone" : _options.NodeId);
 
     /// <summary>Shared secret used to sign requests to peers.</summary>
     /// <remarks>只在本机参与 HMAC；泄露等于整个集群失守。</remarks>
@@ -307,7 +313,8 @@ public sealed class ClusterRouter : IClusterRouter
             publish.Duplicate,
             ClusterPropertyDto.FromProperties(publish.Properties),
             null,
-            publish.Retain ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null);
+            publish.Retain ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null,
+            Activity.Current?.Id);
 
         foreach (var member in normalTargets)
         {
@@ -494,6 +501,24 @@ public sealed class ClusterRouter : IClusterRouter
         };
 
         Interlocked.Increment(ref _publishesReceived);
+
+        ActivityContext parent = default;
+        var hasParent = message.TraceParent is { Length: > 0 }
+            && ActivityContext.TryParse(message.TraceParent, null, out parent);
+        using var activity = hasParent
+            ? BrokerTracing.Source.StartActivity("mqtt.cluster.receive", ActivityKind.Consumer, parent)
+            : BrokerTracing.Source.StartActivity("mqtt.cluster.receive", ActivityKind.Consumer);
+        activity?.SetTag("mqtt.message_id", message.MessageId);
+        activity?.SetTag("mqtt.topic", message.Topic);
+        activity?.SetTag("mqtt.origin_node_id", message.OriginNodeId);
+        activity?.SetTag("node.id", _self.NodeId);
+
+        using var scope = _logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["nodeId"] = _self.NodeId,
+            ["messageId"] = message.MessageId,
+            ["topic"] = message.Topic,
+        });
 
         if (sharedOnly)
         {

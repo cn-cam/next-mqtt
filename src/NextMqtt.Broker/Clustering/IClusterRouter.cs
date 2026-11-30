@@ -12,6 +12,10 @@ public interface IClusterRouter
     /// <remarks>开启后仍可能因密钥或地址错误停在未启动状态。</remarks>
     bool Enabled { get; }
 
+    /// <summary>Stable identifier of this node, or <c>standalone</c> when clustering is off.</summary>
+    /// <remarks>写进日志与追踪标签，重启后保持不变。</remarks>
+    string NodeId { get; }
+
     /// <summary>Membership as last observed by the local node.</summary>
     /// <remarks>读的是本地视图，不发起网络请求。</remarks>
     /// <returns>Snapshot including the local node and every known peer.</returns>
@@ -100,6 +104,10 @@ public sealed class NullClusterRouter : IClusterRouter
     /// <summary>Always false: there are no peers.</summary>
     /// <remarks>Broker 用它跳过集群路径。</remarks>
     public bool Enabled => false;
+
+    /// <summary>Standalone label used in logs and trace tags.</summary>
+    /// <remarks>与 <see cref="GetSnapshot"/> 的节点 ID 保持一致。</remarks>
+    public string NodeId => "standalone";
 
     /// <summary>Returns an empty standalone membership view.</summary>
     /// <remarks>状态固定为 standalone，节点列表为空。</remarks>

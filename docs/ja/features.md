@@ -99,7 +99,8 @@
 | Prometheus メトリクス | ✅ | `/metrics`、カウンター、ゲージ、ヒストグラム |
 | JSON 統計 | ✅ | 60 秒の公開系列、破棄理由、レイテンシヒストグラム |
 | ヘルス/レディネス | ✅ | `/healthz`、`/readyz` |
-| 構造化ログ | ✅ | stdout、レベル設定可能 |
+| 構造化ログ | ✅ | stdout、レベル設定可。任意の JSON で `clientId`、`nodeId`、`messageId` スコープ |
+| OpenTelemetry トレース | ✅ | OTLP/HTTP JSON 出力、サンプリング可、既定で無効 |
 | CLI | ✅ | `pub`、`sub`、`request`、`bench`、`hash-password` |
 | Docker イメージ | ✅ | マルチアーキ、非 root、ヘルスチェック |
 | Compose 単体/3 ノード | ✅ | `docker-compose.yml`、`deploy/compose` |

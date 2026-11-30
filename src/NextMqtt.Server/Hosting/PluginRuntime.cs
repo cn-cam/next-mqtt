@@ -47,6 +47,10 @@ public sealed record PluginStatus(
 /// </remarks>
 public sealed class PluginRuntime : IDisposable
 {
+    /// <summary>Lifecycle counters shared by every host this runtime creates.</summary>
+    /// <remarks>只读的聚合视图；写入由 <see cref="PluginHost"/> 在回调结束时完成。</remarks>
+    public PluginMetrics Metrics { get; } = new();
+
     /// <summary>Re-reads the plugin section, so a reload picks up edited settings.</summary>
     private readonly Func<PluginOptions> _optionsProvider;
 
@@ -110,7 +114,7 @@ public sealed class PluginRuntime : IDisposable
         _authorizer = authorizer;
         _builtinAuthenticator = builtinAuthenticator;
         _builtinAuthorizer = builtinAuthorizer;
-        _host = PluginHost.Load(_options, loggerFactory.CreateLogger<PluginHost>());
+        _host = PluginHost.Load(_options, loggerFactory.CreateLogger<PluginHost>(), Metrics);
 
         Apply(_host);
     }
@@ -136,7 +140,8 @@ public sealed class PluginRuntime : IDisposable
                 options,
                 _loggerFactory.CreateLogger<PluginHost>(),
                 out next,
-                out var error))
+                out var error,
+                Metrics))
             {
                 Interlocked.Increment(ref _failedReloads);
                 _lastError = error;

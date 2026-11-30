@@ -33,6 +33,24 @@ var storageOptions = builder.Configuration.GetSection(StorageOptions.SectionName
     ?? new StorageOptions();
 var integrationsOptions = builder.Configuration.GetSection(IntegrationsOptions.SectionName).Get<IntegrationsOptions>()
     ?? new IntegrationsOptions();
+var tracingOptions = builder.Configuration.GetSection(TracingOptions.SectionName).Get<TracingOptions>()
+    ?? new TracingOptions();
+
+if (tracingOptions.Enabled)
+{
+    if (!Uri.TryCreate(tracingOptions.Endpoint, UriKind.Absolute, out var tracingUri)
+        || (tracingUri.Scheme != Uri.UriSchemeHttp && tracingUri.Scheme != Uri.UriSchemeHttps))
+    {
+        throw new InvalidOperationException(
+            $"Tracing:Endpoint must be an absolute HTTP(S) URL, got '{tracingOptions.Endpoint}'.");
+    }
+
+    if (tracingOptions.SampleRatio is < 0 or > 1)
+    {
+        throw new InvalidOperationException(
+            $"Tracing:SampleRatio must be between 0 and 1, got {tracingOptions.SampleRatio}.");
+    }
+}
 
 var enhancedAuthenticators = new List<IEnhancedAuthenticator>();
 
@@ -99,8 +117,28 @@ builder.Services.AddSingleton(brokerOptions);
 builder.Services.AddSingleton(adminOptions);
 
 var logBuffer = new LogBuffer(2000);
+
+if (builder.Configuration.GetValue<bool>("Logging:JsonConsole"))
+{
+    // The host registers a simple console provider by default; replace it so
+    // scopes (clientId, nodeId, messageId) are emitted as structured fields.
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+    });
+}
+
 builder.Logging.AddProvider(new LogBufferProvider(logBuffer));
 builder.Services.AddSingleton(logBuffer);
+
+if (tracingOptions.Enabled)
+{
+    builder.Services.AddSingleton(tracingOptions);
+    builder.Services.AddHostedService<OtlpTraceExporter>();
+}
 
 var builtinAuthenticator = new ClientAuthenticator(authenticationOptions);
 var builtinAuthorizer = new TopicAuthorizer(aclOptions);
@@ -583,14 +621,18 @@ api.MapGet("/config", (MqttBroker b) => Results.Ok(new
     cluster = b.GetCluster(),
 }));
 
-app.MapGet("/metrics", (HttpContext context) =>
+app.MapGet("/metrics", (HttpContext context, PluginRuntime plugins) =>
 {
     if (adminOptions.MetricsRequireAuth && adminAuth.Authenticate(context.Request) is null)
     {
         return Results.Unauthorized();
     }
 
-    var text = PrometheusFormatter.Format(broker.GetStats(), Math.Max(1, broker.GetCluster().Nodes.Count), version);
+    var text = PrometheusFormatter.Format(
+        broker.GetStats(),
+        Math.Max(1, broker.GetCluster().Nodes.Count),
+        version,
+        plugins.Metrics.Snapshot());
     return Results.Text(text, "text/plain; version=0.0.4; charset=utf-8");
 });
 

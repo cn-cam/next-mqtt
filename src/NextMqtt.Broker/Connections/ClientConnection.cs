@@ -4,6 +4,7 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
+using NextMqtt.Broker.Diagnostics;
 using NextMqtt.Broker.Options;
 using NextMqtt.Broker.RateLimiting;
 using NextMqtt.Broker.Security;
@@ -464,6 +465,13 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     /// <summary>Dispatches packets after CONNECT until the peer leaves or violates the protocol.</summary>
     private async Task ReadLoopAsync(CancellationToken cancellationToken)
     {
+        using var scope = _logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["clientId"] = _session?.ClientId,
+            ["nodeId"] = _broker.NodeId,
+            ["remoteAddress"] = _remoteAddress,
+        });
+
         while (true)
         {
             var packet = await _reader.ReadAsync(_version, cancellationToken).ConfigureAwait(false);

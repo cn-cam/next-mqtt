@@ -612,7 +612,45 @@ printf '%s' 'my-api-key' | sha256sum
 ```
 
 日志以适合容器的纯文本格式输出到 stdout。需要协议级细节时设置
-`Logging:LogLevel:NextMqtt=Debug`。
+`Logging:LogLevel:NextMqtt=Debug`。设置 `Logging:JsonConsole=true` 会用内置 JSON
+格式化器替换纯文本输出；作用域会写入每一行，因此能带上 `clientId`、`nodeId` 与
+`messageId`（当该路径有时）。
+
+## 追踪
+
+追踪默认关闭。有采集器时开启 OTLP/HTTP JSON 导出：
+
+```json
+{
+  "Tracing": {
+    "Enabled": true,
+    "Endpoint": "http://otel-collector:4318/v1/traces",
+    "ServiceName": "nextmqtt",
+    "SampleRatio": 0.1,
+    "ExportIntervalSeconds": 5,
+    "MaxBatchSize": 512,
+    "MaxQueue": 4096,
+    "Headers": { "x-api-key": "collector-key" }
+  }
+}
+```
+
+| 选项 | 默认 | 说明 |
+| --- | --- | --- |
+| `Enabled` | `false` | 注册监听器与导出器 |
+| `Endpoint` | `http://localhost:4318/v1/traces` | OTLP/HTTP 追踪地址 |
+| `ServiceName` | `nextmqtt` | `service.name` 资源属性 |
+| `SampleRatio` | `1.0` | 0 到 1 的头部采样比例 |
+| `ExportIntervalSeconds` | `5` | 两次导出之间的秒数 |
+| `MaxBatchSize` | `512` | 单个请求的跨度数 |
+| `MaxQueue` | `4096` | 有界队列；队列满时丢弃跨度 |
+| `Headers` | – | 发送给采集器的额外请求头 |
+
+跨度覆盖 `mqtt.connect`、`mqtt.publish`、`mqtt.deliver` 与 `mqtt.cluster.receive`。
+属性包含 `mqtt.topic`、`mqtt.qos`、`mqtt.message_id`、`mqtt.client_id` 与 `node.id`，
+可以从 CONNECT 一路追到本地投递和跨节点转发。追踪上下文随集群发布消息传到对端。
+导出不阻塞发布：采集器慢或不可用只会丢跨度，不会延迟消息。导出器只支持 OTLP/HTTP
+JSON，不支持 protobuf 与 gRPC（ADR 0010）。
 
 ## 反向代理
 

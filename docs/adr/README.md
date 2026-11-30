@@ -9,3 +9,9 @@ for decisions that are expensive to reverse.
 | [0002](0002-cluster-transport.md) | Signed HTTP gossip instead of a consensus store |
 | [0003](0003-in-memory-state.md) | In-memory broker state for 0.1 |
 | [0004](0004-dashboard-stack.md) | Vue 3 without a component framework |
+| [0005](0005-extension-interfaces.md) | Extension interfaces, no plugin ABI |
+| [0006](0006-extension-host.md) | First-party extension host |
+| [0007](0007-kafka-bridge.md) | Kafka bridge with a client dependency |
+| [0008](0008-rabbitmq-bridge.md) | RabbitMQ bridge with a second reviewed dependency |
+| [0009](0009-integration-client-dependencies.md) | Keep the integration clients as packages |
+| [0010](0010-otlp-traces.md) | OTLP traces and JSON logs without a tracing SDK |

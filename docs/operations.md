@@ -48,6 +48,10 @@ key.
 | `nextmqtt_build_info` | gauge | Version label |
 | `nextmqtt_delivery_latency_seconds` | histogram | Time from accepting a PUBLISH to local delivery |
 | `nextmqtt_authentication_latency_seconds` | histogram | Time spent authenticating one CONNECT |
+| `nextmqtt_plugin_initializations_total{result}` | counter | Plugin Initialize callbacks by `success` or `failure` |
+| `nextmqtt_plugin_disposals_total{result}` | counter | Plugin Dispose callbacks by result |
+| `nextmqtt_plugin_initialize_seconds` | histogram | Plugin Initialize duration |
+| `nextmqtt_plugin_dispose_seconds` | histogram | Plugin Dispose duration |
 
 Example Prometheus scrape configuration:
 

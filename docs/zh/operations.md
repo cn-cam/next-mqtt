@@ -44,6 +44,10 @@
 | `nextmqtt_build_info` | gauge | 版本标签 |
 | `nextmqtt_delivery_latency_seconds` | histogram | 从接收发布到本地投递的耗时 |
 | `nextmqtt_authentication_latency_seconds` | histogram | 单次 CONNECT 认证耗时 |
+| `nextmqtt_plugin_initializations_total{result}` | counter | 插件 Initialize 回调，按 `success` / `failure` 分类 |
+| `nextmqtt_plugin_disposals_total{result}` | counter | 插件 Dispose 回调，按结果分类 |
+| `nextmqtt_plugin_initialize_seconds` | histogram | 插件 Initialize 耗时 |
+| `nextmqtt_plugin_dispose_seconds` | histogram | 插件 Dispose 耗时 |
 
 Prometheus 抓取配置示例：
 

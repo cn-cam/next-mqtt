@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using NextMqtt.Broker.Diagnostics;
+using NextMqtt.Broker.Integrations;
 
 namespace NextMqtt.Server.Api;
 
@@ -13,7 +14,12 @@ public static class PrometheusFormatter
     /// <param name="stats">Snapshot taken from the broker.</param>
     /// <param name="clusterNodes">Live cluster member count.</param>
     /// <param name="version">Build version exposed as a label.</param>
-    public static string Format(BrokerStats stats, int clusterNodes, string version)
+    /// <param name="plugins">Plugin lifecycle counters, or null when plugins are unavailable.</param>
+    public static string Format(
+        BrokerStats stats,
+        int clusterNodes,
+        string version,
+        PluginMetricsSnapshot? plugins = null)
     {
         var builder = new StringBuilder(2048);
 
@@ -26,7 +32,7 @@ public static class PrometheusFormatter
         Counter(builder, "nextmqtt_bytes_received_total", "MQTT bytes received", stats.BytesReceived);
         Counter(builder, "nextmqtt_bytes_sent_total", "MQTT bytes sent", stats.BytesSent);
         Counter(builder, "nextmqtt_messages_dropped_total", "Messages and forwarded copies dropped", stats.DroppedMessages);
-        CounterFamily(builder, "nextmqtt_drops_total", "Messages dropped, by reason", stats.DroppedByReason);
+        CounterFamily(builder, "nextmqtt_drops_total", "Messages dropped, by reason", "reason", stats.DroppedByReason);
         Counter(builder, "nextmqtt_retransmissions_total", "QoS retransmissions", stats.Retransmissions);
         Counter(builder, "nextmqtt_subscriptions_created_total", "Successful subscriptions", stats.SubscriptionsCreated);
         Counter(builder, "nextmqtt_sessions_expired_total", "Sessions removed after expiry", stats.SessionsExpired);
@@ -44,6 +50,30 @@ public static class PrometheusFormatter
         Histogram(builder, "nextmqtt_delivery_latency_seconds", "Time from accepting a PUBLISH to local delivery", stats.DeliveryLatency);
         Histogram(builder, "nextmqtt_authentication_latency_seconds", "Time spent authenticating one CONNECT", stats.AuthenticationLatency);
 
+        if (plugins is not null)
+        {
+            CounterFamily(
+                builder,
+                "nextmqtt_plugin_initializations_total",
+                "Plugin Initialize callbacks",
+                "result",
+                [
+                    new("success", plugins.Initializations),
+                    new("failure", plugins.InitializeFailures),
+                ]);
+            CounterFamily(
+                builder,
+                "nextmqtt_plugin_disposals_total",
+                "Plugin Dispose callbacks",
+                "result",
+                [
+                    new("success", plugins.Disposals),
+                    new("failure", plugins.DisposeFailures),
+                ]);
+            Histogram(builder, "nextmqtt_plugin_initialize_seconds", "Plugin Initialize duration", plugins.InitializeLatency);
+            Histogram(builder, "nextmqtt_plugin_dispose_seconds", "Plugin Dispose duration", plugins.DisposeLatency);
+        }
+
         return builder.ToString();
     }
 
@@ -52,11 +82,13 @@ public static class PrometheusFormatter
     /// <param name="builder">Target buffer.</param>
     /// <param name="name">Metric name.</param>
     /// <param name="help">Single-line description.</param>
+    /// <param name="label">Label name applied to every sample.</param>
     /// <param name="samples">Label value and count pairs.</param>
     private static void CounterFamily(
         StringBuilder builder,
         string name,
         string help,
+        string label,
         IEnumerable<KeyValuePair<string, long>> samples)
     {
         builder.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n');
@@ -64,7 +96,8 @@ public static class PrometheusFormatter
 
         foreach (var sample in samples)
         {
-            builder.Append(name).Append("{reason=\"").Append(Escape(sample.Key)).Append("\"} ")
+            builder.Append(name).Append('{').Append(label).Append("=\"")
+                .Append(Escape(sample.Key)).Append("\"} ")
                 .Append(sample.Value).Append('\n');
         }
     }

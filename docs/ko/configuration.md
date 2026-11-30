@@ -636,7 +636,46 @@ printf '%s' 'my-api-key' | sha256sum
 ```
 
 로그는 컨테이너 친화적인 평문으로 stdout에 나갑니다. 프로토콜 수준의 세부 정보가
-필요하면 `Logging:LogLevel:NextMqtt=Debug`를 설정하십시오.
+필요하면 `Logging:LogLevel:NextMqtt=Debug`를 설정하십시오. `Logging:JsonConsole=true`를
+설정하면 내장 JSON 포매터로 바뀌고 스코프가 각 줄에 포함되어 `clientId`, `nodeId`,
+`messageId`를 그대로 검색할 수 있습니다.
+
+## 추적
+
+추적은 기본적으로 꺼져 있습니다. 수집기가 있으면 OTLP/HTTP JSON 내보내기를 켭니다:
+
+```json
+{
+  "Tracing": {
+    "Enabled": true,
+    "Endpoint": "http://otel-collector:4318/v1/traces",
+    "ServiceName": "nextmqtt",
+    "SampleRatio": 0.1,
+    "ExportIntervalSeconds": 5,
+    "MaxBatchSize": 512,
+    "MaxQueue": 4096,
+    "Headers": { "x-api-key": "collector-key" }
+  }
+}
+```
+
+| 옵션 | 기본값 | 설명 |
+| --- | --- | --- |
+| `Enabled` | `false` | 리스너와 내보내기 등록 |
+| `Endpoint` | `http://localhost:4318/v1/traces` | OTLP/HTTP 추적 URL |
+| `ServiceName` | `nextmqtt` | `service.name` 리소스 속성 |
+| `SampleRatio` | `1.0` | 0~1 헤드 기반 샘플링 |
+| `ExportIntervalSeconds` | `5` | 내보내기 간격(초) |
+| `MaxBatchSize` | `512` | 요청당 스팬 수 |
+| `MaxQueue` | `4096` | 유계 큐, 가득 차면 스팬 폐기 |
+| `Headers` | – | 수집기로 보내는 추가 헤더 |
+
+스팬은 `mqtt.connect`, `mqtt.publish`, `mqtt.deliver`, `mqtt.cluster.receive`를
+포함합니다. 속성에는 `mqtt.topic`, `mqtt.qos`, `mqtt.message_id`, `mqtt.client_id`,
+`node.id`가 들어가 CONNECT부터 로컬 전달과 클러스터 전달까지 한 메시지를 추적할 수
+있습니다. 추적 컨텍스트는 클러스터 발행 메시지로 피어에 전달됩니다. 내보내기는 발행을
+막지 않습니다. 수집기가 느리면 스팬만 버려지고 메시지는 지연되지 않습니다. OTLP/HTTP
+JSON만 지원하며 protobuf와 gRPC는 지원하지 않습니다(ADR 0010).
 
 ## 리버스 프록시
 

@@ -99,7 +99,8 @@
 | Prometheus 指标 | ✅ | `/metrics`，计数器、gauge 与直方图 |
 | JSON 统计 | ✅ | 60 秒发布序列、丢弃原因与延迟直方图 |
 | 健康检查 | ✅ | `/healthz`、`/readyz` |
-| 结构化日志 | ✅ | stdout，可配置级别 |
+| 结构化日志 | ✅ | stdout、级别可配；可选 JSON，带 `clientId`、`nodeId`、`messageId` 作用域 |
+| OpenTelemetry 追踪 | ✅ | OTLP/HTTP JSON 导出，可采样，默认关闭 |
 | CLI | ✅ | `pub`、`sub`、`bench`、`hash-password` |
 | Docker 镜像 | ✅ | 多架构、非 root、健康检查 |
 | Compose 单机/三节点 | ✅ | `docker-compose.yml`、`deploy/compose` |

@@ -99,7 +99,8 @@
 | Prometheus 지표 | ✅ | `/metrics`, 카운터, 게이지, 히스토그램 |
 | JSON 통계 | ✅ | 60초 발행 계열, 폐기 사유, 지연 히스토그램 |
 | 상태/준비 확인 | ✅ | `/healthz`, `/readyz` |
-| 구조화 로그 | ✅ | stdout, 레벨 설정 가능 |
+| 구조화 로그 | ✅ | stdout, 레벨 설정, 선택적 JSON에 `clientId`, `nodeId`, `messageId` 스코프 |
+| OpenTelemetry 추적 | ✅ | OTLP/HTTP JSON 내보내기, 샘플링, 기본 비활성 |
 | CLI | ✅ | `pub`, `sub`, `request`, `bench`, `hash-password` |
 | Docker 이미지 | ✅ | 멀티 아키, 비루트, 헬스 체크 |
 | Compose 단일/3노드 | ✅ | `docker-compose.yml`, `deploy/compose` |

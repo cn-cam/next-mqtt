@@ -100,7 +100,8 @@ Legend: ✅ implemented · ⚠️ partial or with documented limits · ❌ not i
 | Prometheus metrics | ✅ | `/metrics`, counters, gauges and histograms |
 | JSON statistics | ✅ | 60-second publish series, drop reasons and latency histograms |
 | Health and readiness | ✅ | `/healthz`, `/readyz` |
-| Structured logs | ✅ | stdout, configurable levels |
+| Structured logs | ✅ | stdout, levels, optional JSON with `clientId`, `nodeId` and `messageId` scopes |
+| OpenTelemetry traces | ✅ | OTLP/HTTP JSON export, sampled, disabled by default |
 | CLI | ✅ | `pub`, `sub`, `request`, `bench`, `hash-password` |
 | Docker image | ✅ | Multi-arch, non-root, health check |
 | Compose single node / 3-node cluster | ✅ | `docker-compose.yml`, `deploy/compose` |

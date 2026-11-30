@@ -1178,6 +1178,8 @@ public class ClusterTests
 
         public bool Enabled => true;
 
+        public string NodeId => "owner-stub";
+
         public ClusterSnapshot GetSnapshot() => new("node-x", "clustered", []);
 
         public ValueTask RouteAsync(PublishPacket publish, string messageId, CancellationToken cancellationToken = default)

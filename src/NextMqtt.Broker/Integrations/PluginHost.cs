@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -69,6 +70,8 @@ public sealed class PluginHost : IDisposable
     private readonly ILogger _logger;
     /// <summary>Upper bound for one lifecycle callback; zero disables it.</summary>
     private readonly TimeSpan _lifecycleTimeout;
+    /// <summary>Shared counters written by every host in the process.</summary>
+    private readonly PluginMetrics? _metrics;
 
     /// <summary>Assemblies whose types must stay identical to the host's.</summary>
     /// <remarks>契约程序集必须共享，否则插件实现的接口在宿主看来是另一个类型。</remarks>
@@ -81,10 +84,12 @@ public sealed class PluginHost : IDisposable
     /// <summary>Creates an empty host bound to the current options.</summary>
     /// <param name="options">Plugin settings, including the lifecycle timeout.</param>
     /// <param name="logger">Logger for rejected plugins and timeouts.</param>
-    private PluginHost(PluginOptions options, ILogger logger)
+    /// <param name="metrics">Optional lifecycle counters shared by the process.</param>
+    private PluginHost(PluginOptions options, ILogger logger, PluginMetrics? metrics = null)
     {
         _logger = logger;
         _lifecycleTimeout = TimeSpan.FromSeconds(Math.Max(0, options.LifecycleTimeoutSeconds));
+        _metrics = metrics;
     }
 
     /// <summary>Plugins that were loaded successfully.</summary>
@@ -99,9 +104,11 @@ public sealed class PluginHost : IDisposable
     /// <remarks>启动路径使用这个宽松版本：单个插件失败只跳过它，其余继续加载。</remarks>
     /// <param name="options">Directory and enable flag.</param>
     /// <param name="logger">Logger for rejected plugins.</param>
+    /// <param name="metrics">Optional lifecycle counters shared by the process.</param>
     /// <returns>Host with whatever loaded successfully.</returns>
-    public static PluginHost Load(PluginOptions options, ILogger logger)
-        => LoadCore(options, logger, strict: false, out _) ?? new PluginHost(options, logger);
+    public static PluginHost Load(PluginOptions options, ILogger logger, PluginMetrics? metrics = null)
+        => LoadCore(options, logger, strict: false, metrics, out _)
+            ?? new PluginHost(options, logger, metrics);
 
     /// <summary>Loads every plugin, aborting and rolling back on the first failure.</summary>
     /// <remarks>
@@ -112,14 +119,16 @@ public sealed class PluginHost : IDisposable
     /// <param name="logger">Logger for rejected plugins and timeouts.</param>
     /// <param name="host">Loaded host on success, otherwise null.</param>
     /// <param name="error">Failure reason, or null on success.</param>
+    /// <param name="metrics">Optional lifecycle counters shared by the process.</param>
     /// <returns><c>true</c> when every discovered plugin loaded.</returns>
     public static bool TryLoad(
         PluginOptions options,
         ILogger logger,
         out PluginHost? host,
-        out string? error)
+        out string? error,
+        PluginMetrics? metrics = null)
     {
-        host = LoadCore(options, logger, strict: true, out error);
+        host = LoadCore(options, logger, strict: true, metrics, out error);
         return host is not null;
     }
 
@@ -128,15 +137,17 @@ public sealed class PluginHost : IDisposable
     /// <param name="options">Directory and enable flag.</param>
     /// <param name="logger">Logger for rejected plugins.</param>
     /// <param name="strict">Whether the first failure aborts the load.</param>
+    /// <param name="metrics">Optional lifecycle counters shared by the process.</param>
     /// <param name="error">Failure reason when strict loading fails.</param>
     private static PluginHost? LoadCore(
         PluginOptions options,
         ILogger logger,
         bool strict,
+        PluginMetrics? metrics,
         out string? error)
     {
         error = null;
-        var host = new PluginHost(options, logger);
+        var host = new PluginHost(options, logger, metrics);
 
         if (!options.Enabled)
         {
@@ -233,15 +244,19 @@ public sealed class PluginHost : IDisposable
             {
                 if (instance is IPluginLifecycle lifecycle)
                 {
+                    var started = Stopwatch.GetTimestamp();
+
                     try
                     {
                         RunLifecycle(
                             () => lifecycle.Initialize(new PluginContext(folder, ContractVersion)),
                             pluginName,
                             "Initialize");
+                        _metrics?.Initialized(Stopwatch.GetElapsedTime(started));
                     }
                     catch (Exception ex)
                     {
+                        _metrics?.InitializeFailed(Stopwatch.GetElapsedTime(started));
                         // A timed-out callback may still be running; the context is
                         // unloaded by the caller, so the plugin cannot be used again.
                         Reject(
@@ -324,13 +339,16 @@ public sealed class PluginHost : IDisposable
             if (instance is IPluginLifecycle lifecycle)
             {
                 var name = instance.GetType().FullName ?? instance.GetType().Name;
+                var started = Stopwatch.GetTimestamp();
 
                 try
                 {
                     RunLifecycle(lifecycle.Dispose, name, "Dispose");
+                    _metrics?.Disposed(Stopwatch.GetElapsedTime(started));
                 }
                 catch (Exception ex)
                 {
+                    _metrics?.DisposeFailed(Stopwatch.GetElapsedTime(started));
                     _logger.LogWarning(ex, "Plugin {Plugin} Dispose failed", name);
                 }
             }

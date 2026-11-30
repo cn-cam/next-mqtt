@@ -641,7 +641,46 @@ printf '%s' 'my-api-key' | sha256sum
 ```
 
 ログはコンテナ向けの平文形式で stdout に出ます。プロトコルレベルの詳細が必要なときは
-`Logging:LogLevel:NextMqtt=Debug` を設定します。
+`Logging:LogLevel:NextMqtt=Debug` を設定します。`Logging:JsonConsole=true` を設定すると
+組み込み JSON フォーマッターに切り替わり、スコープが各行に含まれるため `clientId`、
+`nodeId`、`messageId` をそのまま検索できます。
+
+## トレーシング
+
+トレーシングは既定で無効です。コレクターがある場合は OTLP/HTTP JSON 出力を有効にします：
+
+```json
+{
+  "Tracing": {
+    "Enabled": true,
+    "Endpoint": "http://otel-collector:4318/v1/traces",
+    "ServiceName": "nextmqtt",
+    "SampleRatio": 0.1,
+    "ExportIntervalSeconds": 5,
+    "MaxBatchSize": 512,
+    "MaxQueue": 4096,
+    "Headers": { "x-api-key": "collector-key" }
+  }
+}
+```
+
+| オプション | 既定 | 説明 |
+| --- | --- | --- |
+| `Enabled` | `false` | リスナーとエクスポーターを登録 |
+| `Endpoint` | `http://localhost:4318/v1/traces` | OTLP/HTTP のトレース URL |
+| `ServiceName` | `nextmqtt` | `service.name` リソース属性 |
+| `SampleRatio` | `1.0` | 0〜1 のヘッドベースサンプリング |
+| `ExportIntervalSeconds` | `5` | エクスポート間隔（秒） |
+| `MaxBatchSize` | `512` | 1 リクエストあたりのスパン数 |
+| `MaxQueue` | `4096` | 有界キュー。満杯ならスパンを破棄 |
+| `Headers` | – | コレクターへ送る追加ヘッダー |
+
+スパンは `mqtt.connect`、`mqtt.publish`、`mqtt.deliver`、`mqtt.cluster.receive` を
+カバーします。属性には `mqtt.topic`、`mqtt.qos`、`mqtt.message_id`、`mqtt.client_id`、
+`node.id` が入り、CONNECT からローカル配信、クラスタ転送まで 1 通を追跡できます。
+トレースコンテキストはクラスタ公開メッセージでピアへ伝播します。エクスポートは公開を
+ブロックしません。コレクターが遅い場合はスパンが落ちるだけで、メッセージは遅れません。
+OTLP/HTTP JSON のみ対応し、protobuf と gRPC は未対応です（ADR 0010）。
 
 ## リバースプロキシ
 

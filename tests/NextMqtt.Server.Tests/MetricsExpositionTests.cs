@@ -1,4 +1,5 @@
 using NextMqtt.Broker.Diagnostics;
+using NextMqtt.Broker.Integrations;
 using NextMqtt.Server.Api;
 
 namespace NextMqtt.Server.Tests;
@@ -63,5 +64,27 @@ public sealed class MetricsExpositionTests
         Assert.Contains("nextmqtt_delivery_latency_seconds_bucket{le=\"+Inf\"} 1", text);
         Assert.Contains("nextmqtt_delivery_latency_seconds_count 1", text);
         Assert.Contains("nextmqtt_authentication_latency_seconds_count 0", text);
+    }
+
+    /// <summary>Plugin lifecycle counters and histograms appear only when supplied.</summary>
+    [Fact]
+    public void ExpositionIncludesPluginLifecycleMetrics()
+    {
+        var metrics = new BrokerMetrics();
+        var stats = metrics.Snapshot(0, 0, 0, 0, Array.Empty<long>());
+        var plugins = new PluginMetrics();
+
+        plugins.Initialized(TimeSpan.FromMilliseconds(2));
+        plugins.InitializeFailed(TimeSpan.FromMilliseconds(3));
+        plugins.Disposed(TimeSpan.FromMilliseconds(1));
+
+        var text = PrometheusFormatter.Format(stats, 1, "9.9.9", plugins.Snapshot());
+
+        Assert.Contains("nextmqtt_plugin_initializations_total{result=\"success\"} 1", text);
+        Assert.Contains("nextmqtt_plugin_initializations_total{result=\"failure\"} 1", text);
+        Assert.Contains("nextmqtt_plugin_disposals_total{result=\"success\"} 1", text);
+        Assert.Contains("nextmqtt_plugin_disposals_total{result=\"failure\"} 0", text);
+        Assert.Contains("nextmqtt_plugin_initialize_seconds_count 2", text);
+        Assert.Contains("nextmqtt_plugin_dispose_seconds_count 1", text);
     }
 }

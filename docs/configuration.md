@@ -659,7 +659,50 @@ When clustering is enabled, `AdvertiseUrl` must be reachable from peers and
 ```
 
 Logs go to stdout in a plain, container-friendly format. Set
-`Logging:LogLevel:NextMqtt=Debug` for protocol-level detail.
+`Logging:LogLevel:NextMqtt=Debug` for protocol-level detail. Set
+`Logging:JsonConsole=true` to replace the plain console provider with the
+built-in JSON formatter; scopes are included, so lines carry `clientId`,
+`nodeId` and `messageId` when the code path has them.
+
+## Tracing
+
+Tracing is disabled by default. Enable OTLP/HTTP JSON export when a collector is
+available:
+
+```json
+{
+  "Tracing": {
+    "Enabled": true,
+    "Endpoint": "http://otel-collector:4318/v1/traces",
+    "ServiceName": "nextmqtt",
+    "SampleRatio": 0.1,
+    "ExportIntervalSeconds": 5,
+    "MaxBatchSize": 512,
+    "MaxQueue": 4096,
+    "Headers": { "x-api-key": "collector-key" }
+  }
+}
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Register the listener and exporter |
+| `Endpoint` | `http://localhost:4318/v1/traces` | OTLP/HTTP traces URL |
+| `ServiceName` | `nextmqtt` | `service.name` resource attribute |
+| `SampleRatio` | `1.0` | Head-based sampling between 0 and 1 |
+| `ExportIntervalSeconds` | `5` | Seconds between export attempts |
+| `MaxBatchSize` | `512` | Spans per request |
+| `MaxQueue` | `4096` | Bounded queue; a full queue drops spans |
+| `Headers` | – | Extra HTTP headers for the collector |
+
+Spans cover `mqtt.connect`, `mqtt.publish`, `mqtt.deliver` and
+`mqtt.cluster.receive`. Attributes include `mqtt.topic`, `mqtt.qos`,
+`mqtt.message_id`, `mqtt.client_id` and `node.id`, so one message can be followed
+from CONNECT through local delivery and cluster forwarding. Trace context is
+carried to peers in the cluster publish message. Export never blocks publishing:
+a slow or unavailable collector costs dropped spans, not delayed messages. The
+exporter speaks OTLP/HTTP JSON only; protobuf and gRPC are not supported
+(ADR 0010).
 
 ## Reverse proxies
 

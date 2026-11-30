@@ -128,6 +128,10 @@ public sealed class MqttBroker : IAsyncDisposable
     /// <remarks>关闭集群时它是空实现，调用点不需要写分支。</remarks>
     public IClusterRouter Cluster { get; }
 
+    /// <summary>Stable identifier of this broker node, or a standalone label.</summary>
+    /// <remarks>用于日志与追踪标签；集群关闭时返回 <c>standalone</c>。</remarks>
+    public string NodeId => Cluster.NodeId;
+
     /// <summary>Per-address CONNECT limiter, disabled unless configured.</summary>
     /// <remarks>未配置时取令牌恒成功，不产生哈希查找。</remarks>
     public ConnectionRateLimiter ConnectionLimits { get; }
@@ -257,6 +261,14 @@ public sealed class MqttBroker : IAsyncDisposable
         IClientConnection connection,
         CancellationToken cancellationToken = default)
     {
+        using var activity = BrokerTracing.Source.StartActivity("mqtt.connect", ActivityKind.Server);
+        activity?.SetTag("mqtt.client_id", connect.ClientId);
+        activity?.SetTag("mqtt.clean_start", connect.CleanStart);
+        activity?.SetTag("node.id", NodeId);
+        activity?.SetTag(
+            "mqtt.protocol_version",
+            connect.ProtocolVersion == MqttProtocolVersion.V500 ? "5.0" : "3.1.1");
+
         if (Cluster.Enabled
             && !connect.CleanStart
             && Sessions.Get(connect.ClientId) is null)
@@ -333,6 +345,8 @@ public sealed class MqttBroker : IAsyncDisposable
         {
             session.Resume();
         }
+
+        activity?.SetTag("mqtt.session_present", sessionPresent);
 
         return new SessionAttachResult(session, sessionPresent, previous);
     }
@@ -664,9 +678,23 @@ public sealed class MqttBroker : IAsyncDisposable
     {
         var started = Stopwatch.GetTimestamp();
 
+        using var activity = BrokerTracing.Source.StartActivity("mqtt.publish", ActivityKind.Server);
+        activity?.SetTag("mqtt.topic", publish.Topic);
+        activity?.SetTag("mqtt.qos", (int)publish.QoS);
+        activity?.SetTag("mqtt.retain", publish.Retain);
+        activity?.SetTag("node.id", NodeId);
+
+        using var scope = _logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["clientId"] = sourceClientId,
+            ["nodeId"] = NodeId,
+            ["topic"] = publish.Topic,
+        });
+
         if (!MqttTopic.IsValidTopicName(publish.Topic, out _))
         {
             _logger.LogWarning("Dropping publish with invalid topic");
+            BrokerTracing.Fail(activity, "invalid_topic");
             Metrics.MessageDropped(DropReason.Policy);
             return;
         }
@@ -681,6 +709,7 @@ public sealed class MqttBroker : IAsyncDisposable
             }
 
             Metrics.MessageDropped(DropReason.Expired);
+            BrokerTracing.Fail(activity, "expired");
             return;
         }
 
@@ -694,6 +723,7 @@ public sealed class MqttBroker : IAsyncDisposable
 
         if (Rules?.ShouldDrop(publish.Topic) == true)
         {
+            BrokerTracing.Fail(activity, "policy");
             Metrics.MessageDropped(DropReason.Policy);
             return;
         }
@@ -708,6 +738,7 @@ public sealed class MqttBroker : IAsyncDisposable
                     "Dropping message: rewrite produced an invalid topic {Topic}: {Error}",
                     rewritten,
                     rewriteError);
+                BrokerTracing.Fail(activity, "invalid_rewrite");
                 Metrics.MessageDropped(DropReason.Policy);
                 return;
             }
@@ -722,6 +753,7 @@ public sealed class MqttBroker : IAsyncDisposable
                 PacketId = publish.PacketId,
                 Properties = publish.Properties,
             };
+            activity?.SetTag("mqtt.topic", publish.Topic);
         }
 
         // Integrations run after the rules: a dropped message never reaches a
@@ -760,7 +792,12 @@ public sealed class MqttBroker : IAsyncDisposable
                     messageId = NextMessageId();
                 }
 
-                DeliverMatches(publish, matches, sourceClientId, messageId);
+                using (var delivery = BrokerTracing.Source.StartActivity("mqtt.deliver", ActivityKind.Internal))
+                {
+                    delivery?.SetTag("mqtt.topic", publish.Topic);
+                    delivery?.SetTag("mqtt.match_count", matches.Count);
+                    DeliverMatches(publish, matches, sourceClientId, messageId);
+                }
             }
         }
         finally
@@ -768,11 +805,26 @@ public sealed class MqttBroker : IAsyncDisposable
             SubscriptionMatchPool.Return(matches);
         }
 
+        if (messageId is not null)
+        {
+            activity?.SetTag("mqtt.message_id", messageId);
+        }
+
         Metrics.ObserveDeliveryLatency(Stopwatch.GetElapsedTime(started));
 
         if (forwardToCluster && Cluster.Enabled)
         {
             messageId ??= NextMessageId();
+            activity?.SetTag("mqtt.message_id", messageId);
+            activity?.SetTag("mqtt.forwarded", true);
+
+            using var clusterScope = _logger.BeginScope(new Dictionary<string, object?>
+            {
+                ["clientId"] = sourceClientId,
+                ["nodeId"] = NodeId,
+                ["messageId"] = messageId,
+            });
+
             await Cluster.RouteAsync(publish, messageId, cancellationToken).ConfigureAwait(false);
         }
     }

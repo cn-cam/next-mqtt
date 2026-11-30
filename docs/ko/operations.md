@@ -47,6 +47,10 @@ Bearer 토큰이나 API 키를 요구하려면 `Admin:MetricsRequireAuth=true`�
 | `nextmqtt_build_info` | gauge | 버전 레이블 |
 | `nextmqtt_delivery_latency_seconds` | histogram | PUBLISH 수락부터 로컬 전달까지의 시간 |
 | `nextmqtt_authentication_latency_seconds` | histogram | CONNECT 한 번의 인증 소요 시간 |
+| `nextmqtt_plugin_initializations_total{result}` | counter | 플러그인 Initialize 호출, `success` / `failure` 분류 |
+| `nextmqtt_plugin_disposals_total{result}` | counter | 플러그인 Dispose 호출, 결과 분류 |
+| `nextmqtt_plugin_initialize_seconds` | histogram | 플러그인 Initialize 소요 시간 |
+| `nextmqtt_plugin_dispose_seconds` | histogram | 플러그인 Dispose 소요 시간 |
 
 Prometheus 스크레이프 설정 예:
 

@@ -47,6 +47,10 @@ Bearer トークンか API キーを要求するには `Admin:MetricsRequireAuth
 | `nextmqtt_build_info` | gauge | バージョンラベル |
 | `nextmqtt_delivery_latency_seconds` | histogram | PUBLISH 受け付けからローカル配信までの時間 |
 | `nextmqtt_authentication_latency_seconds` | histogram | 1 回の CONNECT 認証にかかった時間 |
+| `nextmqtt_plugin_initializations_total{result}` | counter | プラグイン Initialize の `success` / `failure` 別回数 |
+| `nextmqtt_plugin_disposals_total{result}` | counter | プラグイン Dispose の結果別回数 |
+| `nextmqtt_plugin_initialize_seconds` | histogram | プラグイン Initialize の所要時間 |
+| `nextmqtt_plugin_dispose_seconds` | histogram | プラグイン Dispose の所要時間 |
 
 Prometheus のスクレイプ設定例：
 
