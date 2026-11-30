@@ -89,8 +89,15 @@ builder.WebHost.ConfigureKestrel(kestrel =>
             serverOptions.Http.CertificateReloadSeconds);
         httpsCertificate = certificate;
 
+        var initialCertificate = certificate.Current?.Certificate
+            ?? throw new InvalidOperationException("HTTPS certificate could not be loaded.");
+
         kestrel.ListenAnyIP(tlsPort, listen => listen.UseHttps(options =>
         {
+            // Kestrel validates that a certificate is configured before the
+            // server starts. The selector below supplies the live certificate;
+            // this initial value only satisfies that validation.
+            options.ServerCertificate = initialCertificate;
             options.OnAuthenticate = (_, ssl) =>
             {
                 if (certificate.Current is { } snapshot)
