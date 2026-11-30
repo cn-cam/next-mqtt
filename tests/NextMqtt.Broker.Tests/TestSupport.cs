@@ -13,9 +13,13 @@ internal sealed class FakeConnection : IClientConnection
 {
     public ConcurrentQueue<MqttPacket> Sent { get; } = new();
 
+    public ConcurrentQueue<byte[]> SharedFrames { get; } = new();
+
     public string RemoteAddress => "test-remote";
 
     public MqttProtocolVersion ProtocolVersion { get; set; } = MqttProtocolVersion.V500;
+
+    public bool SupportsSharedFrames { get; set; }
 
     public bool Disconnected { get; private set; }
 
@@ -24,6 +28,13 @@ internal sealed class FakeConnection : IClientConnection
     public bool TrySend(MqttPacket packet)
     {
         Sent.Enqueue(packet);
+        return true;
+    }
+
+    public bool TrySendShared(SharedFrame frame)
+    {
+        SharedFrames.Enqueue(frame.Memory.ToArray());
+        frame.Release();
         return true;
     }
 

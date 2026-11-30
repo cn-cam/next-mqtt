@@ -855,76 +855,100 @@ public sealed class MqttBroker : IAsyncDisposable
         string? messageId,
         bool checkSharedOwnership = true)
     {
-        if (matches.Count == 1)
-        {
-            var match = matches[0];
+        FanoutFrames? frames = publish.QoS == MqttQoS.AtMostOnce && publish.Properties.Count == 0
+            ? new FanoutFrames(publish.Topic, publish.Payload)
+            : null;
 
-            if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
+        try
+        {
+            if (matches.Count == 1)
             {
+                var match = matches[0];
+
+                if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
+                {
+                    return;
+                }
+
+                var session = Sessions.Get(match.Subscription.ClientId);
+                if (session is null)
+                {
+                    return;
+                }
+
+                var single = new DeliveryAggregate();
+                Merge(single, match.Subscription, publish);
+
+                var message = BuildOutboundMessage(
+                    publish,
+                    single,
+                    CopyOutboundProperties(publish.Properties));
+
+                if (frames is not null && session.TryDeliverShared(message, frames))
+                {
+                    DeliveryRate.Increment();
+                    return;
+                }
+
+                if (session.Deliver(message))
+                {
+                    DeliveryRate.Increment();
+                }
+
                 return;
             }
 
-            var session = Sessions.Get(match.Subscription.ClientId);
-            if (session is null)
+            var deliveries = new Dictionary<string, DeliveryAggregate>(
+                Math.Min(matches.Count, 16),
+                StringComparer.Ordinal);
+            MqttProperties? baseProperties = null;
+
+            foreach (var match in matches)
             {
-                return;
+                if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
+                {
+                    continue;
+                }
+
+                var subscription = match.Subscription;
+
+                if (!deliveries.TryGetValue(subscription.ClientId, out var aggregate))
+                {
+                    aggregate = new DeliveryAggregate();
+                    deliveries[subscription.ClientId] = aggregate;
+                }
+
+                Merge(aggregate, subscription, publish);
             }
 
-            var single = new DeliveryAggregate();
-            Merge(single, match.Subscription, publish);
-
-            var message = BuildOutboundMessage(
-                publish,
-                single,
-                CopyOutboundProperties(publish.Properties));
-
-            if (session.Deliver(message))
+            foreach (var (clientId, aggregate) in deliveries)
             {
-                DeliveryRate.Increment();
-            }
+                var session = Sessions.Get(clientId);
+                if (session is null)
+                {
+                    continue;
+                }
 
-            return;
+                var message = BuildOutboundMessage(
+                    publish,
+                    aggregate,
+                    baseProperties ??= CopyOutboundProperties(publish.Properties));
+
+                if (frames is not null && session.TryDeliverShared(message, frames))
+                {
+                    DeliveryRate.Increment();
+                    continue;
+                }
+
+                if (session.Deliver(message))
+                {
+                    DeliveryRate.Increment();
+                }
+            }
         }
-
-        var deliveries = new Dictionary<string, DeliveryAggregate>(
-            Math.Min(matches.Count, 16),
-            StringComparer.Ordinal);
-        MqttProperties? baseProperties = null;
-
-        foreach (var match in matches)
+        finally
         {
-            if (!Accepts(publish, match, sourceClientId, messageId, checkSharedOwnership))
-            {
-                continue;
-            }
-
-            var subscription = match.Subscription;
-
-            if (!deliveries.TryGetValue(subscription.ClientId, out var aggregate))
-            {
-                aggregate = new DeliveryAggregate();
-                deliveries[subscription.ClientId] = aggregate;
-            }
-
-            Merge(aggregate, subscription, publish);
-        }
-
-        foreach (var (clientId, aggregate) in deliveries)
-        {
-            var session = Sessions.Get(clientId);
-            if (session is null)
-            {
-                continue;
-            }
-
-            var message = BuildOutboundMessage(
-                publish,
-                aggregate,
-                baseProperties ??= CopyOutboundProperties(publish.Properties));
-            if (session.Deliver(message))
-            {
-                DeliveryRate.Increment();
-            }
+            frames?.Dispose();
         }
     }
 

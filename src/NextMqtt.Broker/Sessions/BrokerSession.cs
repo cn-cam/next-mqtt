@@ -331,6 +331,55 @@ public sealed class BrokerSession : IDisposable
         return true;
     }
 
+    /// <summary>Delivers a QoS 0 message from a shared pre-encoded frame when possible.</summary>
+    /// <remarks>
+    /// 仅处理在线、未启用出站主题别名且没有 MQTT 5 属性的 QoS 0 消息。
+    /// 返回 false 表示会话无法共享编码，调用方应回退到普通 Deliver。
+    /// </remarks>
+    /// <param name="message">Message ready for delivery.</param>
+    /// <param name="frames">Per-publish cache of encoded frames.</param>
+    /// <returns><c>true</c> when the message was sent or dropped; <c>false</c> to fall back.</returns>
+    internal bool TryDeliverShared(OutboundMessage message, FanoutFrames frames)
+    {
+        if (message.QoS != MqttQoS.AtMostOnce || message.Properties.Count != 0)
+        {
+            return false;
+        }
+
+        IClientConnection? connection;
+        MqttProtocolVersion version;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            connection = _connection;
+
+            if (connection is null || !connection.SupportsSharedFrames)
+            {
+                return false;
+            }
+
+            version = ProtocolVersion;
+        }
+
+        var frame = frames.Get(version, message.Retain);
+        frame.AddRef();
+
+        if (!connection.TrySendShared(frame))
+        {
+            frame.Release();
+            _metrics.MessageDropped();
+            return true;
+        }
+
+        _metrics.PublishSent();
+        return true;
+    }
+
     /// <summary>Resends inflight messages and drains the offline queue.</summary>
     /// <remarks>重连后先补发未确认的，再按顺序清队列。</remarks>
     public void Resume()

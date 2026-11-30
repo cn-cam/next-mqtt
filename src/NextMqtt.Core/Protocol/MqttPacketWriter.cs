@@ -6,6 +6,30 @@ namespace NextMqtt.Core.Protocol;
 /// <remarks>按连接协商的版本编码，3.1.1 不写 MQTT 5 属性。</remarks>
 public static class MqttPacketWriter
 {
+    /// <summary>Body buffer reused by the current thread.</summary>
+    /// <remarks>编码是同步且不可重入的，因此每线程一个缓冲区即可避免逐包分配。</remarks>
+    [ThreadStatic]
+    private static ArrayBufferWriter<byte>? _body;
+
+    /// <summary>Takes a cleared body buffer, replacing one that grew past 64 KiB.</summary>
+    /// <remarks>限制常驻容量，避免偶发大包长期占用线程缓冲区。</remarks>
+    private static ArrayBufferWriter<byte> RentBody()
+    {
+        var body = _body;
+
+        if (body is null || body.Capacity > 64 * 1024)
+        {
+            body = new ArrayBufferWriter<byte>(128);
+            _body = body;
+        }
+        else
+        {
+            body.ResetWrittenCount();
+        }
+
+        return body;
+    }
+
     /// <summary>Serializes one packet, writing the fixed and variable headers.</summary>
     /// <remarks>先写剩余长度占位再回填，保证长度与内容一致；3.1.1 不编码 MQTT 5 属性。</remarks>
     /// <param name="writer">Destination buffer; the caller owns flushing.</param>
@@ -16,7 +40,7 @@ public static class MqttPacketWriter
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(packet);
 
-        var body = new ArrayBufferWriter<byte>(128);
+        var body = RentBody();
         byte flags = 0;
 
         switch (packet)

@@ -20,6 +20,16 @@ public interface IClientConnection
     /// <returns><c>false</c> when the connection is closing.</returns>
     bool TrySend(MqttPacket packet);
 
+    /// <summary>True when the connection accepts pre-encoded QoS 0 frames.</summary>
+    /// <remarks>启用出站 Topic Alias 的连接会按连接改写主题，不能共享编码结果。</remarks>
+    bool SupportsSharedFrames { get; }
+
+    /// <summary>Queues a pre-encoded frame without blocking the caller.</summary>
+    /// <remarks>调用方先 <see cref="SharedFrame.AddRef"/>；返回 true 时该引用归连接所有，返回 false 时调用方负责释放。</remarks>
+    /// <param name="frame">Frame to enqueue.</param>
+    /// <returns><c>false</c> when the connection is closing or its queue is full.</returns>
+    bool TrySendShared(SharedFrame frame);
+
     /// <summary>Sends a DISCONNECT (MQTT 5) and closes the transport.</summary>
     /// <remarks>3.1.1 不发报文，直接断开。</remarks>
     /// <param name="reasonCode">Reason code reported to the client.</param>

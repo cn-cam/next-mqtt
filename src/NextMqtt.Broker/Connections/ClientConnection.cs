@@ -161,6 +161,10 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     /// <remarks>决定下发报文能否编码 MQTT 5 属性。</remarks>
     public MqttProtocolVersion ProtocolVersion => _version;
 
+    /// <summary>True when the connection accepts pre-encoded QoS 0 frames.</summary>
+    /// <remarks>客户端声明了出站 Topic Alias 时每连接都会改写主题，不能共享编码结果。</remarks>
+    public bool SupportsSharedFrames => _clientTopicAliasMax == 0;
+
     /// <summary>Queues a packet without blocking; false when closing.</summary>
     /// <remarks>返回 false 说明连接正在关闭，路由层应立即停止投递。</remarks>
     /// <param name="packet">Packet to enqueue.</param>
@@ -171,7 +175,21 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
             return false;
         }
 
-        return _outbound.Writer.TryWrite(new PendingFrame(packet, null));
+        return _outbound.Writer.TryWrite(new PendingFrame(packet, null, null));
+    }
+
+    /// <summary>Queues a pre-encoded frame without blocking; false when closing or full.</summary>
+    /// <remarks>调用方先 AddRef；返回 true 时该引用转交连接，写完或丢弃后释放。</remarks>
+    /// <param name="frame">Frame to enqueue.</param>
+    /// <returns><c>false</c> when the connection cannot accept the frame.</returns>
+    public bool TrySendShared(SharedFrame frame)
+    {
+        if (_closing != 0)
+        {
+            return false;
+        }
+
+        return _outbound.Writer.TryWrite(new PendingFrame(null, frame, null));
     }
 
     /// <summary>Reads CONNECT, then runs the read loop until the peer leaves.</summary>
@@ -1007,7 +1025,18 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
                     && _writeBuffer.WrittenCount < OutboundBatchBytes
                     && reader.TryRead(out var frame))
                 {
-                    MqttPacketWriter.Write(_writeBuffer, ApplyOutboundAlias(frame.Packet), _version);
+                    if (frame.Shared is { } shared)
+                    {
+                        var span = _writeBuffer.GetSpan(shared.Memory.Length);
+                        shared.Memory.Span.CopyTo(span);
+                        _writeBuffer.Advance(shared.Memory.Length);
+                        shared.Release();
+                    }
+                    else
+                    {
+                        MqttPacketWriter.Write(_writeBuffer, ApplyOutboundAlias(frame.Packet!), _version);
+                    }
+
                     encoded++;
 
                     if (frame.Completion is { } completion)
@@ -1048,6 +1077,14 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Write loop ended for {RemoteAddress}", _remoteAddress);
+        }
+        finally
+        {
+            // Frames left in the queue never reach a write; release their shared refs.
+            while (reader.TryRead(out var leftover))
+            {
+                leftover.Shared?.Release();
+            }
         }
     }
 
@@ -1124,7 +1161,7 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        if (!_outbound.Writer.TryWrite(new PendingFrame(packet, completion)))
+        if (!_outbound.Writer.TryWrite(new PendingFrame(packet, null, completion)))
         {
             return false;
         }
@@ -1249,5 +1286,13 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     }
 
     /// <summary>One queued frame plus the optional waiter released after it is written.</summary>
-    private readonly record struct PendingFrame(MqttPacket Packet, TaskCompletionSource? Completion);
+    /// <summary>One queued write: a packet to encode, a shared frame, or a completion.</summary>
+    /// <remarks>共享帧在入队前已增加引用，写循环复制到批缓冲后立即释放。</remarks>
+    /// <param name="Packet">Packet to encode, or null for a shared frame.</param>
+    /// <param name="Shared">Pre-encoded frame, or null for a packet.</param>
+    /// <param name="Completion">Signalled after the write that contains this frame.</param>
+    private readonly record struct PendingFrame(
+        MqttPacket? Packet,
+        SharedFrame? Shared,
+        TaskCompletionSource? Completion);
 }
