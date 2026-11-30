@@ -202,7 +202,9 @@ the normal per-delivery path.
 ## QoS state machines
 
 **Outbound QoS 1:** PUBLISH → PUBACK. Unacknowledged packets are retransmitted
-with DUP=1 after `Broker:RetransmitInterval`.
+with DUP=1 after `Broker:RetransmitInterval`. When the inflight window is full,
+new messages wait in the queue and each acknowledgement moves the next one into
+the window.
 
 **Outbound QoS 2:** PUBLISH → PUBREC → PUBREL → PUBCOMP. PUBREL is retransmitted
 until PUBCOMP.
@@ -229,6 +231,10 @@ Nodes form a mesh over signed HTTP:
 - Shared subscriptions are coordinated across the cluster: for each message one
   node in the shared group is selected, so a message is not delivered once per
   node. See [Clustering](/clustering#delivery-semantics).
+- Every peer has its own bounded forward queue. The publish path only enqueues;
+  a pump drains the queue in batches of up to `PublishBatchSize`, so a slow peer
+  cannot block local publishing and a burst costs far fewer HTTP requests. A
+  full queue drops the copy and counts it.
 
 The internal API is protected with HMAC-SHA256 over a timestamp and the raw
 body, with a five-minute clock-skew window. The shared secret is required when

@@ -183,7 +183,8 @@ MQTT 5 속성이 없는 QoS 0 전달은 프로토콜 버전과 retain 플래그�
 ## QoS 상태 기계
 
 **아웃바운드 QoS 1:** PUBLISH → PUBACK. 확인되지 않은 패킷은
-`Broker:RetransmitInterval` 후 DUP=1로 재전송합니다.
+`Broker:RetransmitInterval` 후 DUP=1로 재전송합니다. inflight 윈도가 가득 차면 새
+메시지는 큐에서 기다리고, 확인이 올 때마다 다음 메시지가 윈도로 들어갑니다.
 
 **아웃바운드 QoS 2:** PUBLISH → PUBREC → PUBREL → PUBCOMP. PUBREL은 PUBCOMP까지
 재전송합니다.
@@ -209,6 +210,9 @@ MQTT 5 속성이 없는 QoS 0 전달은 프로토콜 버전과 retain 플래그�
 - 공유 구독은 클러스터 전체에서 조정됩니다. 메시지마다 공유 그룹의 노드 하나를
   선택하므로 노드마다 한 번 전달되지 않습니다.
   [클러스터](/ko/clustering)를 참고하십시오.
+- 피어마다 유계 전달 큐를 둡니다. 발행 경로는 큐에 넣기만 하고, 펌프가
+  `PublishBatchSize` 단위로 묶어 보내므로 느린 피어가 로컬 발행을 막지 않고 폭주에도
+  HTTP 요청 수가 적습니다. 큐가 가득 차면 복사본을 버리고 계수합니다.
 
 내부 API는 타임스탬프와 원시 본문에 대한 HMAC-SHA256으로 보호되며 시계 오차는 5분까지
 허용합니다. 클러스터를 켜면 공유 시크릿이 필수입니다.

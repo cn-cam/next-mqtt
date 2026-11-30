@@ -569,6 +569,9 @@ printf '%s' 'my-api-key' | sha256sum
     "NodeTimeoutSeconds": 20,
     "RequestTimeoutSeconds": 5,
     "MaxFiltersPerHeartbeat": 10000,
+    "PublishQueueCapacity": 4096,
+    "PublishBatchSize": 64,
+    "PublishBatchBytes": 1048576,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -584,6 +587,11 @@ printf '%s' 'my-api-key' | sha256sum
 노드에서는 배치 크기를 늘리거나 더 긴 복구 지점을 받아들이십시오.
 `SessionReplicaCapacity`는 노드가 메모리에 보관하는 복제본 수 상한(기본 20,000)이며,
 초과하면 만료된 항목을 먼저 지우고 그다음 갱신 시각이 오래된 순으로 제거합니다.
+
+노드 간 전달은 피어마다 유계 큐를 하나씩 둡니다. `PublishQueueCapacity`(기본 4096)가
+큐 길이를 제한하며, 가득 차면 로컬 발행을 늦추지 않고 복사본을 버리고 계수합니다. 큐는
+`PublishBatchSize`(기본 64) 또는 `PublishBatchBytes`(기본 1 MiB, JSON 인코딩 전) 단위로
+묶어 보내고, 이미 대기 중인 메시지만 합치므로 단일 발행은 즉시 나갑니다.
 
 클러스터를 켜면 `AdvertiseUrl`은 피어에서 접근 가능해야 하고 `Secret`은 16자
 이상이어야 합니다. 자세한 내용은 [클러스터](/ko/clustering)를 참고하십시오.

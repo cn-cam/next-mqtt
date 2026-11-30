@@ -167,7 +167,7 @@ PUBLISH ──► 校验主题/别名 ──► ACL 发布检查
 ## QoS 状态机
 
 **出站 QoS 1：** PUBLISH → PUBACK。未确认的报文按 `Broker:RetransmitInterval` 以
-DUP=1 重传。
+DUP=1 重传。inflight 窗口满时新消息留在队列里，每收到一个确认就立即补进窗口。
 
 **出站 QoS 2：** PUBLISH → PUBREC → PUBREL → PUBCOMP。PUBREL 持续重传直到 PUBCOMP。
 
@@ -187,6 +187,8 @@ DUP=1 重传。
 - 消息 ID 用于去重；来自远端的发布不再转发，避免环路。
 - 共享订阅在集群范围内协调：每条消息为共享组选定一个节点，不会每个节点各投一次。
   详见[集群](/zh/clustering)。
+- 每个对端有一条有界转发队列。发布路径只入队，后台泵按 `PublishBatchSize` 成批发送，
+  慢节点不会阻塞本地发布，突发流量也只需少量 HTTP 请求。队列满时丢弃副本并计数。
 
 内部 API 使用 HMAC-SHA256（时间戳 + 原始 body）签名，允许五分钟时钟偏差。启用集群时
 共享密钥为必填项。

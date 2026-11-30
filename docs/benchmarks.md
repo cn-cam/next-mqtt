@@ -88,6 +88,31 @@ Every run delivered 100,000 / 100,000 messages. A separate check with 50
 subscribers split across MQTT 3.1.1 and 5.0 connections received all 200 ordered
 payloads without corruption.
 
+## 0.27.0 changes
+
+- Every peer gets a bounded forward queue. The publish path enqueues instead of
+  waiting for that peer's HTTP response.
+- A pump drains the queue in batches of up to `Cluster:PublishBatchSize` (64) or
+  `Cluster:PublishBatchBytes` (1 MiB), so a burst needs far fewer requests.
+- A QoS 1 acknowledgement now moves the next queued message into the inflight
+  window immediately instead of waiting for the maintenance sweep. QoS 2 does the
+  same on PUBCOMP.
+
+## 0.27.0 results
+
+Three-node Compose cluster on one host, subscriber on node-b and publisher on
+node-a, 1,000 messages per run, median of three runs:
+
+| Scenario | 0.26.0 | 0.27.0 |
+| --- | --- | --- |
+| QoS 1 publish acknowledgement rate | 1,996 msg/s | 25,000 msg/s |
+| QoS 1 cross-node delivery | 1,996 msg/s | 14,286 msg/s |
+| QoS 0 cross-node delivery | 2,703 msg/s | 17,857 msg/s |
+
+Every run delivered 1,000 / 1,000. A larger unpaced burst can still fill the
+receiver's per-session queue (`Broker:MaxQueuedMessages`), which is bounded by
+design.
+
 ## Cluster smoke test
 
 The three-node Compose stack (`deploy/compose`) runs the same image and is

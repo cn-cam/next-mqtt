@@ -586,6 +586,9 @@ printf '%s' 'my-api-key' | sha256sum
     "NodeTimeoutSeconds": 20,
     "RequestTimeoutSeconds": 5,
     "MaxFiltersPerHeartbeat": 10000,
+    "PublishQueueCapacity": 4096,
+    "PublishBatchSize": 64,
+    "PublishBatchBytes": 1048576,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -602,6 +605,13 @@ session's replica can be up to
 or accept a longer recovery point on large nodes. `SessionReplicaCapacity` caps
 how many replicas a node keeps in memory (default 20,000); expired entries are
 dropped first, then the oldest by update time.
+
+Cross-node forwarding gives every peer its own bounded queue.
+`PublishQueueCapacity` (default 4096) caps that queue; when it is full the copy
+is dropped and counted instead of slowing local publishing. The queue is drained
+in batches of up to `PublishBatchSize` messages (default 64) or
+`PublishBatchBytes` (default 1 MiB before JSON encoding), and only messages that
+are already queued are combined, so a lone publish still leaves immediately.
 
 When clustering is enabled, `AdvertiseUrl` must be reachable from peers and
 `Secret` must be at least 16 characters. See [Clustering](/clustering).

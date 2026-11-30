@@ -552,6 +552,9 @@ printf '%s' 'my-api-key' | sha256sum
     "NodeTimeoutSeconds": 20,
     "RequestTimeoutSeconds": 5,
     "MaxFiltersPerHeartbeat": 10000,
+    "PublishQueueCapacity": 4096,
+    "PublishBatchSize": 64,
+    "PublishBatchBytes": 1048576,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -565,6 +568,11 @@ printf '%s' 'my-api-key' | sha256sum
 `ceil(会话数 / 批大小) × SessionReplicaSeconds`；大节点上可调大批大小，或接受更长的
 恢复点。`SessionReplicaCapacity` 限制本节点内存中保留的副本数（默认 20,000），超出时
 先删过期副本，再按更新时间淘汰最旧的。
+
+跨节点转发为每个对端维护一条有界队列。`PublishQueueCapacity`（默认 4096）限制队列
+长度；队列满时丢弃副本并计数，而不是拖慢本地发布。队列按 `PublishBatchSize`（默认
+64）或 `PublishBatchBytes`（默认 1 MiB，JSON 编码前）合并发送，只合并已经排队的消息，
+单条发布仍会立即发出。
 
 启用集群时 `AdvertiseUrl` 必须能被其他节点访问，`Secret` 至少 16 个字符。详见
 [集群](/zh/clustering)。

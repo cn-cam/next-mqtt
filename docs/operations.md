@@ -170,6 +170,14 @@ recipients, and the packet encoder reuses a per-thread body buffer. On the same
 (-46%); throughput is unchanged within noise on this host. See
 [Benchmarks](/benchmarks) for the table.
 
+### 0.27.0 throughput improvements
+
+Cross-node forwarding no longer waits for a peer response per message: each peer
+has a bounded queue drained in batches. On the three-node Compose stack, QoS 1
+publish acknowledgements rose from ~2,000/s to ~25,000/s and QoS 0 cross-node
+delivery from ~2,700/s to ~17,900/s (1,000 messages per run, median of three).
+See [Benchmarks](/benchmarks).
+
 ## Session lifecycle
 
 - Persistent sessions live in memory and, when `Storage:Session:Mode` is `file`,

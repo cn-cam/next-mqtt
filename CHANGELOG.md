@@ -5,6 +5,38 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.27.0] - 2026-11-30
+
+### Changed
+
+- Cross-node forwarding no longer waits for the peer response per message. Each
+  peer has a bounded queue (`Cluster:PublishQueueCapacity`, default 4096); a pump
+  posts up to `Cluster:PublishBatchSize` (64) messages or
+  `Cluster:PublishBatchBytes` (1 MiB) per request. A full queue drops the copy
+  and counts it in `PublishesDropped`.
+- The batch receiver applies messages in order and returns applied/skipped
+  counts; duplicate suppression, shared groups and retained replication are
+  unchanged.
+
+### Fixed
+
+- A QoS 1 PUBACK (and QoS 2 PUBCOMP) now immediately moves the next queued
+  message into the inflight window. Previously a full window waited for the
+  maintenance sweep, which could stall delivery for up to
+  `Broker:SweepInterval` and overflow the session queue during a burst.
+
+Three-node Compose cluster, 1,000 messages per run, median of three:
+
+| Scenario | 0.26.0 | 0.27.0 |
+| --- | --- | --- |
+| QoS 1 publish acknowledgement rate | 1,996 msg/s | 25,000 msg/s |
+| QoS 1 cross-node delivery | 1,996 msg/s | 14,286 msg/s |
+| QoS 0 cross-node delivery | 2,703 msg/s | 17,857 msg/s |
+
+All runs delivered 1,000 / 1,000. A larger unpaced burst can still fill the
+receiver's bounded session queue (`Broker:MaxQueuedMessages`); that limit is
+unchanged.
+
 ## [0.26.0] - 2026-11-30
 
 ### Changed
@@ -725,7 +757,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.27.0
 [0.26.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.26.0
 [0.25.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.25.0
 [0.24.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.24.0

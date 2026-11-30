@@ -572,6 +572,9 @@ printf '%s' 'my-api-key' | sha256sum
     "NodeTimeoutSeconds": 20,
     "RequestTimeoutSeconds": 5,
     "MaxFiltersPerHeartbeat": 10000,
+    "PublishQueueCapacity": 4096,
+    "PublishBatchSize": 64,
+    "PublishBatchBytes": 1048576,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -587,6 +590,12 @@ printf '%s' 'my-api-key' | sha256sum
 ノードではバッチサイズを上げるか、長めの復旧点を受け入れてください。
 `SessionReplicaCapacity` はノードがメモリに保持するレプリカ数の上限（既定 20,000）で、
 超過時は期限切れ、次に更新時刻の古い順に削除します。
+
+ノード間転送はピアごとに有界キューを持ちます。`PublishQueueCapacity`（既定 4096）が
+キューの長さを制限し、満杯時はローカル発行を遅らせずにコピーを破棄して計数します。
+キューは `PublishBatchSize`（既定 64）または `PublishBatchBytes`（既定 1 MiB、JSON
+エンコード前）ごとにまとめて送信し、すでにキューにあるメッセージだけを結合するため、
+単発の発行はそのまま即時送信されます。
 
 クラスタを有効にすると、`AdvertiseUrl` はピアから到達可能で、`Secret` は 16 文字
 以上である必要があります。詳しくは[クラスタ](/ja/clustering)を参照してください。
