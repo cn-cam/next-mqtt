@@ -36,6 +36,51 @@ public class SessionTests
     }
 
     [Fact]
+    public async Task Qos1_ack_drains_the_queued_messages()
+    {
+        var broker = TestBroker.Create(new NextMqtt.Broker.Options.BrokerOptions
+        {
+            MaxInflightMessages = 2,
+            SweepInterval = TimeSpan.FromMinutes(10),
+            RetransmitInterval = TimeSpan.FromMinutes(10),
+        });
+
+        var (_, session, connection) = await TestBroker.ConnectAsync("c1", broker: broker);
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(session.Deliver(Message(payload: $"m{i}")));
+        }
+
+        Assert.Equal(2, connection.Publishes().Count);
+        Assert.Equal(2, session.InflightCount);
+        Assert.Equal(3, session.QueuedCount);
+
+        var first = connection.Publishes()[0];
+        session.OnPubAck(first.PacketId);
+
+        Assert.Equal(3, connection.Publishes().Count);
+        Assert.Equal(2, session.QueuedCount);
+
+        var sent = connection.Publishes();
+        session.OnPubAck(sent[1].PacketId);
+        session.OnPubAck(sent[2].PacketId);
+
+        Assert.Equal(5, connection.Publishes().Count);
+        Assert.Equal(0, session.QueuedCount);
+        Assert.Equal(
+            new[] { "m0", "m1", "m2", "m3", "m4" },
+            connection.Publishes().Select(publish => System.Text.Encoding.UTF8.GetString(publish.Payload)));
+
+        foreach (var publish in connection.Publishes())
+        {
+            session.OnPubAck(publish.PacketId);
+        }
+
+        Assert.Equal(0, session.InflightCount);
+    }
+
+    [Fact]
     public async Task Qos2_delivery_completes_pubrec_pubcomp()
     {
         var (_, session, connection) = await TestBroker.ConnectAsync("c1");

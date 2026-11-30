@@ -406,29 +406,18 @@ public sealed class BrokerSession : IDisposable
                 _metrics.Retransmitted();
             }
 
-            while (_queue.Count > 0 && _inflight.Count < _options.MaxInflightMessages)
-            {
-                var queued = _queue.Dequeue();
-
-                if (queued.Message.ExpiresAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
-                {
-                    _metrics.MessageDropped();
-                    continue;
-                }
-
-                if (queued.Message.QoS == MqttQoS.AtMostOnce)
-                {
-                    packets.Add(BuildPublish(queued.Message, 0, duplicate: false));
-                    continue;
-                }
-
-                var packetId = AllocatePacketIdLocked();
-                var publish = BuildPublish(queued.Message, packetId, duplicate: false);
-                _inflight[packetId] = new OutboundInflight(publish, queued.Message.QoS, queued.Message.ExpiresAt);
-                packets.Add(publish);
-            }
+            DrainQueueLocked(packets);
         }
 
+        SendPackets(connection, packets);
+    }
+
+    /// <summary>Sends every packet that was prepared under the session lock.</summary>
+    /// <remarks>发送在锁外进行，避免慢连接阻塞其他会话操作。</remarks>
+    /// <param name="connection">Connection that owns the session.</param>
+    /// <param name="packets">Packets to enqueue, in order.</param>
+    private void SendPackets(IClientConnection connection, List<MqttPacket> packets)
+    {
         foreach (var packet in packets)
         {
             if (connection.TrySend(packet))
@@ -438,18 +427,61 @@ public sealed class BrokerSession : IDisposable
         }
     }
 
+    /// <summary>Moves queued messages into the inflight window while slots are free.</summary>
+    /// <remarks>调用方必须持有会话锁；只负责构建包，实际发送由 <see cref="SendPackets"/> 完成。</remarks>
+    /// <param name="packets">List that receives the packets to send.</param>
+    private void DrainQueueLocked(List<MqttPacket> packets)
+    {
+        while (_queue.Count > 0 && _inflight.Count < _options.MaxInflightMessages)
+        {
+            var queued = _queue.Dequeue();
+
+            if (queued.Message.ExpiresAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
+            {
+                _metrics.MessageDropped();
+                continue;
+            }
+
+            if (queued.Message.QoS == MqttQoS.AtMostOnce)
+            {
+                packets.Add(BuildPublish(queued.Message, 0, duplicate: false));
+                continue;
+            }
+
+            var packetId = AllocatePacketIdLocked();
+            var publish = BuildPublish(queued.Message, packetId, duplicate: false);
+            _inflight[packetId] = new OutboundInflight(publish, queued.Message.QoS, queued.Message.ExpiresAt);
+            packets.Add(publish);
+        }
+    }
+
     /// <summary>Completes an outbound QoS 1 message.</summary>
-    /// <remarks>释放 inflight 槽位并触发队列发送。</remarks>
+    /// <remarks>释放 inflight 槽位后立即补发队列，避免窗口满时等待维护循环。</remarks>
     /// <param name="packetId">Identifier acknowledged by the client.</param>
     public void OnPubAck(ushort packetId)
     {
+        IClientConnection? connection;
+        var packets = new List<MqttPacket>();
+
         lock (_gate)
         {
-            if (_inflight.TryGetValue(packetId, out var entry) && entry.State == OutboundState.AwaitingPubAck)
+            if (!_inflight.TryGetValue(packetId, out var entry) || entry.State != OutboundState.AwaitingPubAck)
             {
-                _inflight.Remove(packetId);
+                return;
             }
+
+            _inflight.Remove(packetId);
+            connection = _connection;
+
+            if (connection is null || _disposed)
+            {
+                return;
+            }
+
+            DrainQueueLocked(packets);
         }
+
+        SendPackets(connection, packets);
     }
 
     /// <summary>Starts the QoS 2 release when the client answers PUBREC.</summary>
@@ -488,17 +520,32 @@ public sealed class BrokerSession : IDisposable
     }
 
     /// <summary>Completes an outbound QoS 2 message.</summary>
-    /// <remarks>握手结束，释放槽位。</remarks>
+    /// <remarks>握手结束，释放槽位并补发队列。</remarks>
     /// <param name="packetId">Identifier acknowledged by the client.</param>
     public void OnPubComp(ushort packetId)
     {
+        IClientConnection? connection;
+        var packets = new List<MqttPacket>();
+
         lock (_gate)
         {
-            if (_inflight.TryGetValue(packetId, out var entry) && entry.State == OutboundState.AwaitingPubComp)
+            if (!_inflight.TryGetValue(packetId, out var entry) || entry.State != OutboundState.AwaitingPubComp)
             {
-                _inflight.Remove(packetId);
+                return;
             }
+
+            _inflight.Remove(packetId);
+            connection = _connection;
+
+            if (connection is null || _disposed)
+            {
+                return;
+            }
+
+            DrainQueueLocked(packets);
         }
+
+        SendPackets(connection, packets);
     }
 
     /// <summary>Registers an inbound QoS 2 PUBLISH. Returns false for a duplicate id.</summary>
