@@ -5,6 +5,15 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.33.1] - 2026-11-30
+
+### Fixed
+
+- The HTTPS endpoint failed to start when a certificate was configured because
+  Kestrel requires a certificate at configuration time. The initially loaded
+  certificate now satisfies that check, while `OnAuthenticate` still supplies
+  the current certificate on every handshake, so hot reload keeps working.
+
 ## [0.33.0] - 2026-11-30
 
 ### Added
@@ -871,7 +880,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.1
 [0.33.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.0
 [0.32.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.32.0
 [0.31.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.31.0

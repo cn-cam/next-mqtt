@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.33.0 (2026-11-30). It records what was
+Verification snapshot for NextMQTT 0.33.1 (2026-11-30). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -17,6 +17,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P6 | 0.31.0 | On-disk format versions, legacy migration and newer-format rejection | Complete |
 | P7 | 0.32.0 | OTLP traces, correlated JSON logs and plugin lifecycle metrics | Complete |
 | P8 | 0.33.0 | Admin API rate limits, certificate hot reload and token rotation | Complete |
+| P8b | 0.33.1 | Fix HTTPS startup when a certificate is configured | Complete |
 
 ## Automated checks
 
@@ -35,7 +36,7 @@ live on the [Benchmarks](/benchmarks) page.
 
 ## Cross-node verification
 
-Three-node Compose stack on one host, broker image `0.33.0`:
+Three-node Compose stack on one host, broker image `0.33.1`:
 
 | Test | Result |
 | --- | --- |
