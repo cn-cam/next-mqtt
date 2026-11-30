@@ -11,6 +11,10 @@ namespace NextMqtt.Broker.Storage;
 /// </remarks>
 public sealed class PersistedSession
 {
+    /// <summary>On-disk format version; zero means a legacy unversioned record.</summary>
+    /// <remarks>保存时写入当前版本；读取到更高版本会拒绝启动，避免旧代码覆盖新数据。</remarks>
+    public int FormatVersion { get; set; }
+
     /// <summary>Client identifier that owns the session.</summary>
     /// <remarks>恢复时的主键，改名等于换一个会话。</remarks>
     public string ClientId { get; set; } = string.Empty;
@@ -155,7 +159,10 @@ public sealed class PersistedInboundPublish
 public interface ISessionSnapshotStore
 {
     /// <summary>Reads the last snapshot; an unreadable file yields an empty list.</summary>
-    /// <remarks>损坏时按空处理并继续启动，宁可从零开始也不阻塞。</remarks>
+    /// <remarks>
+    /// 损坏或 IO 错误按空处理并继续启动；文件版本高于当前构建时抛出
+    /// <see cref="StorageFormatVersionException"/>，拒绝覆盖新数据。
+    /// </remarks>
     /// <returns>Persisted sessions in file order.</returns>
     IReadOnlyList<PersistedSession> Load();
 
@@ -209,7 +216,10 @@ public sealed class FileSessionSnapshotStore : ISessionSnapshotStore
     public string FilePath => _path;
 
     /// <summary>Reads and deserializes the snapshot.</summary>
-    /// <remarks>文件不存在返回空列表；IO 错误与格式错误同样按空处理。</remarks>
+    /// <remarks>
+    /// 文件不存在返回空列表；IO 错误与格式错误同样按空处理。版本高于当前构建时
+    /// 抛出 <see cref="StorageFormatVersionException"/>，让启动失败而不是丢数据。
+    /// </remarks>
     /// <returns>Stored sessions, or an empty list when the file is absent or corrupt.</returns>
     public IReadOnlyList<PersistedSession> Load()
     {
@@ -223,7 +233,17 @@ public sealed class FileSessionSnapshotStore : ISessionSnapshotStore
             try
             {
                 var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<List<PersistedSession>>(json, SerializerOptions) ?? [];
+                var sessions = JsonSerializer.Deserialize<List<PersistedSession>>(json, SerializerOptions) ?? [];
+
+                foreach (var session in sessions)
+                {
+                    StorageFormat.EnsureSupported(
+                        StorageFormat.SessionsKind,
+                        session.FormatVersion,
+                        _path);
+                }
+
+                return sessions;
             }
             catch (Exception ex) when (ex is JsonException or IOException)
             {
@@ -241,6 +261,12 @@ public sealed class FileSessionSnapshotStore : ISessionSnapshotStore
         lock (_gate)
         {
             var temporary = _path + ".tmp";
+
+            foreach (var session in sessions)
+            {
+                session.FormatVersion = StorageFormat.CurrentVersion;
+            }
+
             var json = JsonSerializer.Serialize(sessions, SerializerOptions);
 
             File.WriteAllText(temporary, json);

@@ -146,6 +146,42 @@ public sealed class RetainedJournalTests : IDisposable
     }
 
     [Fact]
+    public void Legacy_journal_is_migrated_to_the_versioned_format()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            JournalPath,
+            """{"Op":"set","Topic":"old/a","Payload":"b2xk","QoS":1,"StoredAt":"2026-01-01T00:00:00+00:00"}""" + "\n");
+
+        using (var journal = new FileRetainedJournal(JournalPath))
+        {
+            var restored = new RetainedMessageStore(journal);
+
+            var message = Assert.Single(restored.Snapshot());
+            Assert.Equal("old/a", message.Topic);
+            Assert.Equal("old", Encoding.UTF8.GetString(message.Payload));
+        }
+
+        var firstLine = File.ReadAllLines(JournalPath)[0];
+        Assert.Equal("#nextmqtt.retained 2", firstLine);
+    }
+
+    [Fact]
+    public void Journal_from_a_newer_format_is_rejected_without_rewriting_it()
+    {
+        Directory.CreateDirectory(_directory);
+        var content = "#nextmqtt.retained 99\n";
+        File.WriteAllText(JournalPath, content);
+
+        using var journal = new FileRetainedJournal(JournalPath);
+
+        var error = Assert.Throws<StorageFormatVersionException>(journal.Load);
+        Assert.Equal(99, error.FoundVersion);
+        Assert.Equal(2, error.SupportedVersion);
+        Assert.Equal(content, File.ReadAllText(JournalPath));
+    }
+
+    [Fact]
     public void Torn_last_line_is_ignored()
     {
         using (var journal = new FileRetainedJournal(JournalPath))

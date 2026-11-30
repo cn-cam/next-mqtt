@@ -216,7 +216,12 @@ public sealed record ClusterSessionReplica(
     PersistedSession Session,
     string OwnerNodeId,
     long Version,
-    long UpdatedAtUnix);
+    long UpdatedAtUnix)
+{
+    /// <summary>On-disk format version; zero for wire data and legacy files.</summary>
+    /// <remarks>只有副本存储写入时赋值，集群请求保持为零。</remarks>
+    public int FormatVersion { get; init; }
+}
 
 /// <summary>Where a session currently lives, used when a node restarts.</summary>
 /// <remarks>只报告位置与最后活动时间，不交还会话，以免踢掉在线的客户端。</remarks>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -52,6 +53,14 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>Prefix of the first line in a versioned journal.</summary>
+    /// <remarks>以 # 开头，旧版本的 JSON 解析器会当作坏行跳过，因此可以安全回退。</remarks>
+    private const string HeaderPrefix = "#" + StorageFormat.RetainedKind + " ";
+
+    /// <summary>First line of every new journal, carrying the format version.</summary>
+    private static readonly byte[] HeaderBytes =
+        Encoding.UTF8.GetBytes(HeaderPrefix + StorageFormat.CurrentVersion + "\n");
+
     /// <summary>Absolute journal path, resolved in the constructor.</summary>
     private readonly string _path;
     /// <summary>Size at which the file is rewritten, in bytes.</summary>
@@ -92,6 +101,7 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
         {
             var live = new Dictionary<string, RetainedMessage>(StringComparer.Ordinal);
             long length = 0;
+            var headerSeen = false;
 
             if (File.Exists(_path))
             {
@@ -100,6 +110,12 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
                 foreach (var line in ReadAllLines())
                 {
                     length += Encoding.UTF8.GetByteCount(line) + 1;
+
+                    if (TryReadHeader(line))
+                    {
+                        headerSeen = true;
+                        continue;
+                    }
 
                     RetainedRecord? record;
 
@@ -139,7 +155,13 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
 
             OpenAppendStream();
 
-            if (length > _compactThresholdBytes)
+            if (File.Exists(_path) && !headerSeen)
+            {
+                // Legacy unversioned journal: rewrite it once so the next start
+                // can enforce the format version before replaying data.
+                CompactCore(messages);
+            }
+            else if (length > _compactThresholdBytes)
             {
                 CompactCore(messages);
             }
@@ -198,6 +220,11 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
         {
             OpenAppendStream();
 
+            if (_stream!.Length == 0)
+            {
+                _stream.Write(HeaderBytes, 0, HeaderBytes.Length);
+            }
+
             var line = JsonSerializer.Serialize(record, SerializerOptions) + "\n";
             var bytes = Encoding.UTF8.GetBytes(line);
 
@@ -221,6 +248,10 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
 
         using (var writer = new StreamWriter(temporary, append: false, Encoding.UTF8))
         {
+            writer.Write(HeaderPrefix);
+            writer.Write(StorageFormat.CurrentVersion);
+            writer.Write('\n');
+
             foreach (var message in messages)
             {
                 writer.Write(JsonSerializer.Serialize(RetainedRecord.FromMessage(message), SerializerOptions));
@@ -234,6 +265,30 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
         OpenAppendStream();
     }
 
+    /// <summary>Parses and validates a journal header line.</summary>
+    /// <remarks>不是头行返回 false；头行版本过高时抛异常，避免覆盖新格式数据。</remarks>
+    /// <param name="line">One line read from the journal.</param>
+    /// <returns>True when the line was a recognised header.</returns>
+    private bool TryReadHeader(string line)
+    {
+        if (!line.StartsWith(HeaderPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!int.TryParse(
+                line.AsSpan(HeaderPrefix.Length),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var version))
+        {
+            throw new InvalidDataException($"Malformed retained journal header in '{_path}'.");
+        }
+
+        StorageFormat.EnsureSupported(StorageFormat.RetainedKind, version, _path);
+        return true;
+    }
+
     /// <summary>Reads the journal without taking the lock; caller holds it.</summary>
     /// <remarks>内部使用；外部调用必须已持锁，否则会和追加并发。</remarks>
     private List<RetainedMessage> ReadLiveUnsafe()
@@ -243,6 +298,11 @@ public sealed class FileRetainedJournal : IRetainedJournal, IDisposable
 
         foreach (var line in ReadAllLines())
         {
+            if (TryReadHeader(line))
+            {
+                continue;
+            }
+
             RetainedRecord? record;
 
             try

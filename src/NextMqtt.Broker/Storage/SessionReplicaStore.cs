@@ -80,7 +80,10 @@ public sealed class FileSessionReplicaStore : ISessionReplicaStore
     public int ShardWrites => _shardWrites;
 
     /// <summary>Reads and deserializes every shard, plus the legacy single file.</summary>
-    /// <remarks>文件不存在或损坏都按空处理，避免阻塞启动。</remarks>
+    /// <remarks>
+    /// 文件不存在或损坏都按空处理，避免阻塞启动；版本高于当前构建时抛出
+    /// <see cref="StorageFormatVersionException"/>。
+    /// </remarks>
     /// <returns>Stored replicas, or an empty list when nothing readable exists.</returns>
     public IReadOnlyList<ClusterSessionReplica> Load()
     {
@@ -166,6 +169,7 @@ public sealed class FileSessionReplicaStore : ISessionReplicaStore
     }
 
     /// <summary>Reads one shard, treating a corrupt file as empty.</summary>
+    /// <remarks>版本高于当前构建时抛出 <see cref="StorageFormatVersionException"/>。</remarks>
     /// <param name="path">Shard file to read.</param>
     /// <returns>Replicas in that shard, or an empty list.</returns>
     private static IReadOnlyList<ClusterSessionReplica> ReadFile(string path)
@@ -173,7 +177,17 @@ public sealed class FileSessionReplicaStore : ISessionReplicaStore
         try
         {
             var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<List<ClusterSessionReplica>>(json, SerializerOptions) ?? [];
+            var replicas = JsonSerializer.Deserialize<List<ClusterSessionReplica>>(json, SerializerOptions) ?? [];
+
+            foreach (var replica in replicas)
+            {
+                StorageFormat.EnsureSupported(
+                    StorageFormat.ReplicasKind,
+                    replica.FormatVersion,
+                    path);
+            }
+
+            return replicas;
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
@@ -188,7 +202,10 @@ public sealed class FileSessionReplicaStore : ISessionReplicaStore
     private static void WriteFile(string path, List<ClusterSessionReplica> replicas)
     {
         var temporary = path + ".tmp";
-        var json = JsonSerializer.Serialize(replicas, SerializerOptions);
+        var versioned = replicas
+            .Select(replica => replica with { FormatVersion = StorageFormat.CurrentVersion })
+            .ToList();
+        var json = JsonSerializer.Serialize(versioned, SerializerOptions);
 
         File.WriteAllText(temporary, json);
         File.Move(temporary, path, overwrite: true);

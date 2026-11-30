@@ -230,4 +230,39 @@ public sealed class SessionSnapshotTests : IDisposable
         Assert.Equal("state/device", retained.Topic);
         journal2.Dispose();
     }
+
+    [Fact]
+    public void Legacy_snapshot_is_read_and_versioned_on_the_next_save()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            SnapshotPath,
+            """[{"ClientId":"legacy","SessionExpiryInterval":60,"ProtocolVersion":4}]""");
+
+        var store = new FileSessionSnapshotStore(SnapshotPath);
+        var sessions = store.Load();
+
+        var legacy = Assert.Single(sessions);
+        Assert.Equal("legacy", legacy.ClientId);
+        Assert.Equal(0, legacy.FormatVersion);
+
+        store.Save(sessions);
+
+        Assert.Contains("\"FormatVersion\":2", File.ReadAllText(SnapshotPath));
+        Assert.Equal(2, Assert.Single(store.Load()).FormatVersion);
+    }
+
+    [Fact]
+    public void Snapshot_from_a_newer_format_is_rejected_without_rewriting_it()
+    {
+        Directory.CreateDirectory(_directory);
+        var content = """[{"ClientId":"future","FormatVersion":99}]""";
+        File.WriteAllText(SnapshotPath, content);
+
+        var store = new FileSessionSnapshotStore(SnapshotPath);
+
+        var error = Assert.Throws<StorageFormatVersionException>(() => store.Load());
+        Assert.Equal(99, error.FoundVersion);
+        Assert.Equal(content, File.ReadAllText(SnapshotPath));
+    }
 }

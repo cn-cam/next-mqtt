@@ -226,4 +226,40 @@ public sealed class SessionReplicaStoreTests : IDisposable
             broker.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
+
+    [Fact]
+    public void Legacy_shard_is_read_and_versioned_on_the_next_save()
+    {
+        var path = PathFor("legacy-shard.json");
+        File.WriteAllText(
+            path,
+            """[{"Session":{"ClientId":"old"},"OwnerNodeId":"node-a","Version":1,"UpdatedAtUnix":1}]""");
+
+        var store = new FileSessionReplicaStore(path, shardCount: 1);
+        var loaded = store.Load();
+
+        var legacy = Assert.Single(loaded);
+        Assert.Equal("old", legacy.Session.ClientId);
+        Assert.Equal(0, legacy.FormatVersion);
+
+        store.Save(loaded);
+
+        Assert.Contains("\"FormatVersion\":2", File.ReadAllText(path));
+        Assert.Equal(2, Assert.Single(store.Load()).FormatVersion);
+    }
+
+    [Fact]
+    public void Shard_from_a_newer_format_is_rejected_without_rewriting_it()
+    {
+        var path = PathFor("future-shard.json");
+        var content =
+            """[{"Session":{"ClientId":"future"},"OwnerNodeId":"node-a","Version":1,"UpdatedAtUnix":1,"FormatVersion":99}]""";
+        File.WriteAllText(path, content);
+
+        var store = new FileSessionReplicaStore(path, shardCount: 1);
+
+        var error = Assert.Throws<StorageFormatVersionException>(() => store.Load());
+        Assert.Equal(99, error.FoundVersion);
+        Assert.Equal(content, File.ReadAllText(path));
+    }
 }
