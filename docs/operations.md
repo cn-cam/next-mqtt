@@ -153,6 +153,15 @@ subscribers and from 3.33 s to 1.19 s at 200 subscribers. Re-run the fan-out
 rows with `node web/bench-fanout.mjs 200 500` while the broker is running; the
 script uses the dashboard dependencies, so run `npm ci` in `web/` first.
 
+### 0.25.0 throughput improvements
+
+0.25.0 reduces routing CPU without changing the protocol or delivery rules:
+subscription matching now takes a read lock, the per-publish match list is
+pooled, and a single match skips the aggregate dictionary. Five alternating
+rounds on this host: mixed routing 319k → 326k msg/s with broker CPU 0.72 s →
+0.59 s, and 200-subscriber fan-out 220k → 225k msg/s with CPU 3.55 s → 2.81 s.
+See [Benchmarks](/benchmarks) for the full table.
+
 ## Session lifecycle
 
 - Persistent sessions live in memory and, when `Storage:Session:Mode` is `file`,

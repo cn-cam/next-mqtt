@@ -128,6 +128,9 @@ and the trade-offs.
   overlapping filters.
 - `HasSharedMatch(group, topic)` answers the cluster's shared-group ownership
   check from the shared index without copying the full subscription table.
+- Readers take a read lock and can match concurrently; subscription changes
+  take the write lock. The shared-group round-robin cursor increments
+  atomically, so matching never mutates shared state.
 
 ### Sessions
 
@@ -174,6 +177,10 @@ matched shared group or a cluster forward. The id is
 the GUID allocated previously on every message. The properties of the incoming
 publish are copied once and shared by every recipient; a recipient with
 subscription identifiers gets its own copy.
+
+The match list is rented from a bounded pool and returned after local delivery.
+A publish that matches a single subscription is delivered without building the
+per-client aggregate dictionary; overlapping filters still aggregate by client.
 
 ### Outbound writes
 

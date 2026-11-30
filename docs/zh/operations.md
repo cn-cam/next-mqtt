@@ -123,6 +123,13 @@ Linux 和专用主机上会更高。可用 `nextmqtt bench` 与 `nextmqtt bench-
 降到 1.19 秒。Broker 运行时执行 `node web/bench-fanout.mjs 200 500` 可复现扇出的两行；
 该脚本使用 Dashboard 的依赖，先在 `web/` 下运行 `npm ci`。
 
+### 0.25.0 吞吐量改进
+
+0.25.0 在不改动协议与投递规则的前提下降低路由 CPU：订阅匹配改持读锁，每条发布的匹配
+列表改为池化，单订阅命中时跳过聚合字典。本机交替运行五轮：混合路由 319k → 326k
+消息/秒，Broker CPU 0.72 秒 → 0.59 秒；200 订阅者扇出 220k → 225k 消息/秒，CPU
+3.55 秒 → 2.81 秒。完整表格见[基准测试](/zh/benchmarks)。
+
 ## 会话生命周期
 
 - 持久会话在过期前保留在内存；启用 `Storage:Session:Mode=File` 后也会写入磁盘快照

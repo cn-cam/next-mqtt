@@ -41,6 +41,28 @@ two columns, not the reference table.
 Fan-out broker CPU time fell from 0.75 s to 0.55 s at 50 subscribers and from
 3.33 s to 1.19 s at 200 subscribers.
 
+## 0.25.0 changes
+
+- Subscription matching takes a read lock, so concurrent publishers match in
+  parallel; subscription changes take the write lock.
+- The shared-group round-robin cursor is atomic, keeping the rotation even when
+  readers run concurrently.
+- The per-publish match list comes from a bounded pool, and a publish that
+  matches one subscription skips the per-client aggregate dictionary.
+
+## 0.25.0 results
+
+Five alternating rounds against pre-built 0.24.0 and 0.25.0 binaries on the
+same host; the median is shown. Throughput is unchanged within noise because
+the load generator is the bottleneck, while broker CPU per run falls in the
+routing-heavy scenarios.
+
+| Scenario | 0.24.0 | 0.25.0 | Broker CPU |
+| --- | --- | --- | --- |
+| Mixed, 30 subscribers × 10 publishers × 200 messages | 319,149 msg/s | 326,087 msg/s | 0.72 s → 0.59 s |
+| Fan-out, 200 subscribers × 500 messages | 220,264 msg/s | 224,719 msg/s | 3.55 s → 2.81 s |
+| Single subscriber, 50 publishers × 2,000 messages | 41,832 msg/s | 41,303 msg/s | 1.34 s → 1.20 s |
+
 ## Cluster smoke test
 
 The three-node Compose stack (`deploy/compose`) runs the same image and is
@@ -59,9 +81,11 @@ heartbeat, so the test waits one heartbeat before publishing across nodes.
 nextmqtt bench --clients 50 --messages 2000 --size 64 --qos 0
 nextmqtt bench --clients 20 --messages 500 --size 64 --qos 1
 node web/bench-fanout.mjs 200 500
+node web/bench-mixed.mjs 30 10 200
 ```
 
-Fan-out uses the dashboard dependencies, so run `npm ci` in `web/` first. For the
+Fan-out and mixed routing use the dashboard dependencies, so run `npm ci` in
+`web/` first. For the
 cluster checks, start the stack with `docker compose -f
 deploy/compose/docker-compose.cluster.yml up -d` and point the publisher and
 subscribers at the three exposed MQTT ports.

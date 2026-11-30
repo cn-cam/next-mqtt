@@ -5,6 +5,34 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.25.0] - 2026-11-30
+
+### Changed
+
+- Subscription matching takes a read lock, so concurrent publishers match in
+  parallel; subscription changes take the write lock. The shared-group
+  round-robin cursor increments atomically, keeping the rotation even under
+  concurrent reads.
+- The per-publish match list is rented from a bounded pool and returned after
+  local delivery. A publish that matches one subscription is delivered without
+  building the per-client aggregate dictionary; overlapping filters still
+  aggregate.
+- Oversized match buffers are dropped instead of retained, so a large fan-out
+  does not pin memory.
+
+Five alternating rounds on the same host against pre-built binaries, median:
+
+| Scenario | 0.24.0 | 0.25.0 | Broker CPU |
+| --- | --- | --- | --- |
+| Mixed, 30 subscribers × 10 publishers × 200 messages | 319,149 msg/s | 326,087 msg/s | 0.72 s → 0.59 s |
+| Fan-out, 200 subscribers × 500 messages | 220,264 msg/s | 224,719 msg/s | 3.55 s → 2.81 s |
+| Single subscriber, 50 publishers × 2,000 messages | 41,832 msg/s | 41,303 msg/s | 1.34 s → 1.20 s |
+
+Throughput is unchanged within noise because the load generator is the
+bottleneck; broker CPU per run falls 10–21%. QoS 0 delivery still takes the
+session lock: bypassing it was evaluated and rejected because a reconnect could
+race with protocol-version changes.
+
 ## [0.24.0] - 2026-11-30
 
 ### Added
@@ -673,7 +701,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.25.0
 [0.24.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.24.0
 [0.23.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.23.1
 [0.23.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.23.0
