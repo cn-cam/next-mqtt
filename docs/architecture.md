@@ -193,6 +193,12 @@ Set `OutboundBatchSize` to 1 to restore one write per frame. A batch also stops
 at 64 KiB, so a burst of large payloads does not pin a large buffer for the
 connection.
 
+For QoS 0 deliveries without MQTT 5 properties, one frame is encoded per
+protocol version and retain flag and shared by every recipient of that publish;
+each connection copies it into its batch buffer. Connections that negotiated an
+outbound topic alias keep their own encoding, and messages with properties use
+the normal per-delivery path.
+
 ## QoS state machines
 
 **Outbound QoS 1:** PUBLISH → PUBACK. Unacknowledged packets are retransmitted

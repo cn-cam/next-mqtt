@@ -63,6 +63,31 @@ routing-heavy scenarios.
 | Fan-out, 200 subscribers × 500 messages | 220,264 msg/s | 224,719 msg/s | 3.55 s → 2.81 s |
 | Single subscriber, 50 publishers × 2,000 messages | 41,832 msg/s | 41,303 msg/s | 1.34 s → 1.20 s |
 
+## 0.26.0 changes
+
+- QoS 0 deliveries without MQTT 5 properties are encoded once per protocol
+  version and retain flag, then shared by every recipient.
+- Connections that negotiated an outbound topic alias keep their own encoding;
+  messages with properties use the normal per-delivery path.
+- The packet encoder reuses a per-thread body buffer, and oversized buffers are
+  dropped instead of retained.
+
+## 0.26.0 results
+
+Allocation was measured with `dotnet-counters` on the same 100,000-delivery run
+(50 subscribers × 2,000 messages), three paired rounds. Throughput is unchanged
+within noise on this host.
+
+| Metric | 0.25.0 | 0.26.0 |
+| --- | --- | --- |
+| Peak allocation rate, fan-out 50 × 2,000 | 75.1 MB/s | 40.4 MB/s |
+| Fan-out throughput, 200 subscribers × 500 messages | 202,020 msg/s | 200,803 msg/s |
+| QoS 1 publish, 20 clients × 500 messages | 4,392 msg/s | 4,349 msg/s |
+
+Every run delivered 100,000 / 100,000 messages. A separate check with 50
+subscribers split across MQTT 3.1.1 and 5.0 connections received all 200 ordered
+payloads without corruption.
+
 ## Cluster smoke test
 
 The three-node Compose stack (`deploy/compose`) runs the same image and is

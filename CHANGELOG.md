@@ -5,6 +5,30 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.26.0] - 2026-11-30
+
+### Changed
+
+- QoS 0 deliveries without MQTT 5 properties are encoded once per protocol
+  version and retain flag and shared by every recipient of that publish. Each
+  connection copies the frame into its batched write buffer; connections with an
+  outbound topic alias and messages with properties keep the per-delivery path.
+- The packet encoder reuses a per-thread body buffer instead of allocating one
+  per packet, and drops buffers that grew past 64 KiB.
+
+Allocation measured with `dotnet-counters` on a 100,000-delivery run
+(50 subscribers × 2,000 messages), three paired rounds:
+
+| Metric | 0.25.0 | 0.26.0 |
+| --- | --- | --- |
+| Peak allocation rate, fan-out 50 × 2,000 | 75.1 MB/s | 40.4 MB/s |
+| Fan-out throughput, 200 subscribers × 500 messages | 202,020 msg/s | 200,803 msg/s |
+| QoS 1 publish, 20 clients × 500 messages | 4,392 msg/s | 4,349 msg/s |
+
+Peak allocation rate falls 46%; throughput is unchanged within noise on the
+measurement host. A separate 50-subscriber check mixing MQTT 3.1.1 and 5.0
+received all 200 ordered payloads intact.
+
 ## [0.25.0] - 2026-11-30
 
 ### Changed
@@ -701,7 +725,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.26.0
 [0.25.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.25.0
 [0.24.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.24.0
 [0.23.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.23.1

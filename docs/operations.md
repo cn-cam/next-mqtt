@@ -162,6 +162,14 @@ rounds on this host: mixed routing 319k → 326k msg/s with broker CPU 0.72 s �
 0.59 s, and 200-subscriber fan-out 220k → 225k msg/s with CPU 3.55 s → 2.81 s.
 See [Benchmarks](/benchmarks) for the full table.
 
+### 0.26.0 throughput improvements
+
+QoS 0 fan-out now encodes one frame per protocol version and shares it across
+recipients, and the packet encoder reuses a per-thread body buffer. On the same
+100,000-delivery run, peak allocation rate fell from 75.1 MB/s to 40.4 MB/s
+(-46%); throughput is unchanged within noise on this host. See
+[Benchmarks](/benchmarks) for the table.
+
 ## Session lifecycle
 
 - Persistent sessions live in memory and, when `Storage:Session:Mode` is `file`,
