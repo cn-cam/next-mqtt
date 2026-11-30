@@ -29,18 +29,24 @@ Bearer 토큰이나 API 키를 요구하려면 `Admin:MetricsRequireAuth=true`�
 | `nextmqtt_publishes_sent_total` | counter | 전달한 PUBLISH |
 | `nextmqtt_bytes_received_total` | counter | MQTT 소켓에서 읽은 바이트 |
 | `nextmqtt_bytes_sent_total` | counter | MQTT 소켓에 쓴 바이트 |
-| `nextmqtt_messages_dropped_total` | counter | 정책 또는 백프레셔로 버린 메시지 |
+| `nextmqtt_messages_dropped_total` | counter | 버린 메시지와 전달 복사본 |
+| `nextmqtt_drops_total{reason}` | counter | `policy`, `backpressure`, `expired`, `rate_limit`, `cluster` 별 폐기 수 |
 | `nextmqtt_retransmissions_total` | counter | QoS 재전송 |
 | `nextmqtt_subscriptions_created_total` | counter | 성공한 구독 |
 | `nextmqtt_sessions_expired_total` | counter | 만료로 제거된 세션 |
+| `nextmqtt_session_takeovers_total` | counter | 재연결 후 다른 노드에서 인수한 세션 |
+| `nextmqtt_session_replica_recoveries_total` | counter | 소유자 소실 후 복제본에서 복구한 세션 |
+| `nextmqtt_session_replica_pushes_total` | counter | 피어로 보낸 세션 복제본 |
 | `nextmqtt_connections_rate_limited_total` | counter | 연결 속도 제한으로 거부한 CONNECT |
-| `nextmqtt_publishes_rate_limited_total` | counter | 클라이언트 속도 제한으로 버린 PUBLISH |
+| `nextmqtt_publishes_rate_limited_total` | counter | 속도 제한 또는 토픽 쿼터로 버린 PUBLISH |
 | `nextmqtt_clients_connected` | gauge | 온라인 연결 |
 | `nextmqtt_sessions` | gauge | 레지스트리의 세션 |
 | `nextmqtt_subscriptions` | gauge | 활성 구독 |
 | `nextmqtt_retained_messages` | gauge | retained 메시지 |
 | `nextmqtt_cluster_nodes` | gauge | 알려진 클러스터 노드 |
 | `nextmqtt_build_info` | gauge | 버전 레이블 |
+| `nextmqtt_delivery_latency_seconds` | histogram | PUBLISH 수락부터 로컬 전달까지의 시간 |
+| `nextmqtt_authentication_latency_seconds` | histogram | CONNECT 한 번의 인증 소요 시간 |
 
 Prometheus 스크레이프 설정 예:
 

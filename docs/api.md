@@ -271,7 +271,10 @@ curl -X POST http://localhost:8080/api/v1/publish \
 ### Stats
 
 `stats` includes monotonic counters, gauges and `messagesPerSecond`, an array of
-60 one-second buckets. `collectedAt` is the server timestamp.
+60 one-second buckets. `collectedAt` is the server timestamp. `droppedByReason`
+splits drops into stable labels, `deliveryLatency` and `authenticationLatency`
+are histogram snapshots (bounds, cumulative counts, count and sum), and the
+session takeover, replica recovery and replica push counters are included.
 
 ## Internal cluster API
 

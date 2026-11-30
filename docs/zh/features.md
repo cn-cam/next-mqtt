@@ -96,8 +96,8 @@
 | 插件热重载 | ✅ | `POST /api/v1/plugins/reload` 重新读取配置、扫描目录并替换认证与授权 |
 | 插件生命周期 | ✅ | 实现 `IPluginLifecycle` 可在卸载前收到 `Initialize` 与 `Dispose` |
 | MQTT 调试器 | ✅ | 浏览器经 WebSocket 直连：MQTT 3.1.1 / 5.0、QoS 0–2、MQTT 5 属性、订阅、报文跟踪、日志导出 |
-| Prometheus 指标 | ✅ | `/metrics`，计数器与 gauge |
-| JSON 统计 | ✅ | 60 秒发布序列 |
+| Prometheus 指标 | ✅ | `/metrics`，计数器、gauge 与直方图 |
+| JSON 统计 | ✅ | 60 秒发布序列、丢弃原因与延迟直方图 |
 | 健康检查 | ✅ | `/healthz`、`/readyz` |
 | 结构化日志 | ✅ | stdout，可配置级别 |
 | CLI | ✅ | `pub`、`sub`、`bench`、`hash-password` |

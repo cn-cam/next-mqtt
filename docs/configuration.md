@@ -188,8 +188,8 @@ Behaviour when a limit is hit:
 - **PUBLISH** above the per-client rate is *dropped* but still acknowledged
   (PUBACK, or PUBREC with `0x96 Message rate too high` on MQTT 5), so clients do
   not retransmit. Dropped messages increment
-  `nextmqtt_publishes_rate_limited_total`, `nextmqtt_messages_dropped_total` and
-  `nextmqtt_publishes_received_total`.
+  `nextmqtt_publishes_rate_limited_total`, `nextmqtt_messages_dropped_total`,
+  `nextmqtt_drops_total{reason="rate_limit"}` and `nextmqtt_publishes_received_total`.
 - CONNECT rejections increment `nextmqtt_connections_rate_limited_total`.
 
 Limits describe the **whole cluster**. Each node divides the configured rate and

@@ -269,7 +269,10 @@ curl -X POST http://localhost:8080/api/v1/publish \
 ### 統計
 
 `stats` には単調カウンター、ゲージ、`messagesPerSecond`（1 秒ごとの 60 バケットの
-配列）が含まれます。`collectedAt` はサーバーのタイムスタンプです。
+配列）が含まれます。`collectedAt` はサーバーのタイムスタンプです。`droppedByReason`
+は破棄を安定したラベルに分け、`deliveryLatency` と `authenticationLatency` は
+ヒストグラムのスナップショット（境界、累計、件数、合計）です。セッション引き継ぎ、
+レプリカ復元、レプリカ送信のカウンターも含まれます。
 
 ## クラスタ内部 API
 

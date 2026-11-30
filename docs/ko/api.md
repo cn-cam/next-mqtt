@@ -269,7 +269,10 @@ curl -X POST http://localhost:8080/api/v1/publish \
 ### 통계
 
 `stats`에는 단조 카운터, 게이지, `messagesPerSecond`(1초 버킷 60개의 배열)가
-들어 있습니다. `collectedAt`은 서버 타임스탬프입니다.
+들어 있습니다. `collectedAt`은 서버 타임스탬프입니다. `droppedByReason`은 폐기를
+안정적인 레이블로 나누고, `deliveryLatency`와 `authenticationLatency`는 히스토그램
+스냅숏(경계, 누적 개수, 개수, 합계)입니다. 세션 인수, 복제본 복구, 복제본 전송
+카운터도 포함됩니다.
 
 ## 클러스터 내부 API
 

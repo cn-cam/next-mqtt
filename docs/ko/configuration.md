@@ -186,8 +186,8 @@ nextmqtt-server
 - 클라이언트별 속도를 넘은 **PUBLISH**는 **버려지지만 확인은 반환**합니다
   (PUBACK, MQTT 5 QoS 2는 `0x96 Message rate too high` PUBREC). 재전송을 막기
   위해서입니다. 버린 수는 `nextmqtt_publishes_rate_limited_total`,
-  `nextmqtt_messages_dropped_total`, `nextmqtt_publishes_received_total`에
-  기록됩니다.
+  `nextmqtt_messages_dropped_total`, `nextmqtt_drops_total{reason="rate_limit"}`,
+  `nextmqtt_publishes_received_total`에 기록됩니다.
 - 연결 거부는 `nextmqtt_connections_rate_limited_total`에 기록됩니다.
 
 제한은 **클러스터 전체** 기준입니다. 각 노드는 설정된 속도와 버스트를 살아 있는 노드

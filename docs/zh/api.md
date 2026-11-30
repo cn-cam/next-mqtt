@@ -263,7 +263,9 @@ curl -X POST http://localhost:8080/api/v1/publish \
 ### 统计
 
 `stats` 包含单调计数器、仪表值与 `messagesPerSecond`（60 个一秒桶的数组）。
-`collectedAt` 是服务端时间戳。
+`collectedAt` 是服务端时间戳。`droppedByReason` 按稳定标签拆分丢弃数，
+`deliveryLatency` 与 `authenticationLatency` 是直方图快照（边界、累计计数、总数与总和），
+同时包含会话接管、副本恢复与副本推送计数。
 
 ## 集群内部 API
 

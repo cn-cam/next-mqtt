@@ -5,6 +5,24 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.30.0] - 2026-11-30
+
+### Added
+
+- `nextmqtt_drops_total{reason}` splits drops into `policy`, `backpressure`,
+  `expired`, `rate_limit` and `cluster`.
+- `nextmqtt_delivery_latency_seconds` and
+  `nextmqtt_authentication_latency_seconds` histograms.
+- Session takeover, replica recovery and replica push counters. The statistics
+  endpoint also exposes `droppedByReason`, `deliveryLatency`,
+  `authenticationLatency`, `sessionTakeovers`, `sessionReplicaRecoveries` and
+  `sessionReplicaPushes`.
+
+### Changed
+
+- `nextmqtt_publishes_rate_limited_total` now also counts topic-quota drops.
+- Forwarded copies lost in the cluster are counted as `cluster` drops.
+
 ## [0.29.0] - 2026-11-30
 
 ### Added
@@ -803,7 +821,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.30.0
 [0.29.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.29.0
 [0.28.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.28.0
 [0.27.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.27.0

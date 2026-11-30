@@ -30,18 +30,24 @@ key.
 | `nextmqtt_publishes_sent_total` | counter | PUBLISH packets delivered |
 | `nextmqtt_bytes_received_total` | counter | Bytes read from MQTT sockets |
 | `nextmqtt_bytes_sent_total` | counter | Bytes written to MQTT sockets |
-| `nextmqtt_messages_dropped_total` | counter | Messages dropped by policy or back-pressure |
+| `nextmqtt_messages_dropped_total` | counter | Messages and forwarded copies dropped |
+| `nextmqtt_drops_total{reason}` | counter | Drops split by `policy`, `backpressure`, `expired`, `rate_limit` or `cluster` |
 | `nextmqtt_retransmissions_total` | counter | QoS retransmissions |
 | `nextmqtt_subscriptions_created_total` | counter | Successful subscriptions |
 | `nextmqtt_sessions_expired_total` | counter | Sessions removed after expiry |
+| `nextmqtt_session_takeovers_total` | counter | Sessions claimed from another node after reconnect |
+| `nextmqtt_session_replica_recoveries_total` | counter | Sessions restored from a replica after the owner was gone |
+| `nextmqtt_session_replica_pushes_total` | counter | Session replicas pushed to peers |
 | `nextmqtt_connections_rate_limited_total` | counter | CONNECTs rejected by the connection rate limit |
-| `nextmqtt_publishes_rate_limited_total` | counter | PUBLISH packets dropped by the per-client rate limit |
+| `nextmqtt_publishes_rate_limited_total` | counter | PUBLISH packets dropped by a rate limit or topic quota |
 | `nextmqtt_clients_connected` | gauge | Online connections |
 | `nextmqtt_sessions` | gauge | Sessions in the registry |
 | `nextmqtt_subscriptions` | gauge | Active subscriptions |
 | `nextmqtt_retained_messages` | gauge | Retained messages |
 | `nextmqtt_cluster_nodes` | gauge | Known cluster nodes |
 | `nextmqtt_build_info` | gauge | Version label |
+| `nextmqtt_delivery_latency_seconds` | histogram | Time from accepting a PUBLISH to local delivery |
+| `nextmqtt_authentication_latency_seconds` | histogram | Time spent authenticating one CONNECT |
 
 Example Prometheus scrape configuration:
 

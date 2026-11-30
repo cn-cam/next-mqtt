@@ -96,8 +96,8 @@
 | MQTT デバッガー | ✅ | ブラウザーから WebSocket：3.1.1 / 5.0、QoS 0–2、MQTT 5 プロパティ、購読、パケットトレース、ログ出力 |
 | プラグインのホットリロード | ✅ | `POST /api/v1/plugins/reload` が設定を読み直し、ディレクトリを再走査して認証と認可を差し替え |
 | プラグインのライフサイクル | ✅ | `IPluginLifecycle` がアンロード前に `Initialize` と `Dispose` を受け取る |
-| Prometheus メトリクス | ✅ | `/metrics`、カウンターとゲージ |
-| JSON 統計 | ✅ | 60 秒の公開系列 |
+| Prometheus メトリクス | ✅ | `/metrics`、カウンター、ゲージ、ヒストグラム |
+| JSON 統計 | ✅ | 60 秒の公開系列、破棄理由、レイテンシヒストグラム |
 | ヘルス/レディネス | ✅ | `/healthz`、`/readyz` |
 | 構造化ログ | ✅ | stdout、レベル設定可能 |
 | CLI | ✅ | `pub`、`sub`、`request`、`bench`、`hash-password` |

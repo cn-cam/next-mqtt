@@ -26,18 +26,24 @@
 | `nextmqtt_publishes_sent_total` | counter | 投递发布 |
 | `nextmqtt_bytes_received_total` | counter | 入站字节 |
 | `nextmqtt_bytes_sent_total` | counter | 出站字节 |
-| `nextmqtt_messages_dropped_total` | counter | 丢弃消息 |
+| `nextmqtt_messages_dropped_total` | counter | 丢弃的消息与转发副本 |
+| `nextmqtt_drops_total{reason}` | counter | 按 `policy`、`backpressure`、`expired`、`rate_limit`、`cluster` 分类的丢弃数 |
 | `nextmqtt_retransmissions_total` | counter | QoS 重传 |
 | `nextmqtt_subscriptions_created_total` | counter | 成功订阅 |
 | `nextmqtt_sessions_expired_total` | counter | 过期删除的会话 |
+| `nextmqtt_session_takeovers_total` | counter | 重连后从其他节点接管的会话 |
+| `nextmqtt_session_replica_recoveries_total` | counter | 属主消失后从副本恢复的会话 |
+| `nextmqtt_session_replica_pushes_total` | counter | 推送给对端的会话副本 |
 | `nextmqtt_connections_rate_limited_total` | counter | 连接限流拒绝 |
-| `nextmqtt_publishes_rate_limited_total` | counter | 发布限流丢弃 |
+| `nextmqtt_publishes_rate_limited_total` | counter | 限流或主题配额丢弃的发布 |
 | `nextmqtt_clients_connected` | gauge | 在线连接 |
 | `nextmqtt_sessions` | gauge | 会话数 |
 | `nextmqtt_subscriptions` | gauge | 订阅数 |
 | `nextmqtt_retained_messages` | gauge | 保留消息数 |
 | `nextmqtt_cluster_nodes` | gauge | 集群节点数 |
 | `nextmqtt_build_info` | gauge | 版本标签 |
+| `nextmqtt_delivery_latency_seconds` | histogram | 从接收发布到本地投递的耗时 |
+| `nextmqtt_authentication_latency_seconds` | histogram | 单次 CONNECT 认证耗时 |
 
 Prometheus 抓取配置示例：
 

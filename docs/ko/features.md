@@ -96,8 +96,8 @@
 | MQTT 디버거 | ✅ | 브라우저 WebSocket: 3.1.1/5.0, QoS 0–2, MQTT 5 속성, 구독, 패킷 추적, 로그 내보내기 |
 | 플러그인 핫 리로드 | ✅ | `POST /api/v1/plugins/reload`가 설정을 다시 읽고 디렉터리를 다시 검색해 인증과 인가를 교체 |
 | 플러그인 수명 주기 | ✅ | `IPluginLifecycle`이 언로드 전에 `Initialize`와 `Dispose`를 받음 |
-| Prometheus 지표 | ✅ | `/metrics`, 카운터와 게이지 |
-| JSON 통계 | ✅ | 60초 발행 계열 |
+| Prometheus 지표 | ✅ | `/metrics`, 카운터, 게이지, 히스토그램 |
+| JSON 통계 | ✅ | 60초 발행 계열, 폐기 사유, 지연 히스토그램 |
 | 상태/준비 확인 | ✅ | `/healthz`, `/readyz` |
 | 구조화 로그 | ✅ | stdout, 레벨 설정 가능 |
 | CLI | ✅ | `pub`, `sub`, `request`, `bench`, `hash-password` |

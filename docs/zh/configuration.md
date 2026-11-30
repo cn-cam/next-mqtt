@@ -181,8 +181,8 @@ nextmqtt-server
   随后关闭连接。
 - 超过按客户端速率的 **PUBLISH** 会被**丢弃但仍确认**（PUBACK；MQTT 5 的 QoS 2
   为 `0x96 Message rate too high` 的 PUBREC），避免客户端重传。丢弃计入
-  `nextmqtt_publishes_rate_limited_total`、`nextmqtt_messages_dropped_total` 与
-  `nextmqtt_publishes_received_total`。
+  `nextmqtt_publishes_rate_limited_total`、`nextmqtt_messages_dropped_total`、
+  `nextmqtt_drops_total{reason="rate_limit"}` 与 `nextmqtt_publishes_received_total`。
 - 建连拒绝计入 `nextmqtt_connections_rate_limited_total`。
 
 限流描述的是**整个集群**：每个节点把配置的速率与突发量按存活节点数均分（最少一个

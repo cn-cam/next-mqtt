@@ -29,18 +29,24 @@ Bearer トークンか API キーを要求するには `Admin:MetricsRequireAuth
 | `nextmqtt_publishes_sent_total` | counter | 配信した PUBLISH |
 | `nextmqtt_bytes_received_total` | counter | MQTT ソケットから読んだバイト |
 | `nextmqtt_bytes_sent_total` | counter | MQTT ソケットへ書いたバイト |
-| `nextmqtt_messages_dropped_total` | counter | ポリシーまたはバックプレッシャーで破棄 |
+| `nextmqtt_messages_dropped_total` | counter | 破棄したメッセージと転送コピー |
+| `nextmqtt_drops_total{reason}` | counter | `policy`、`backpressure`、`expired`、`rate_limit`、`cluster` 別の破棄数 |
 | `nextmqtt_retransmissions_total` | counter | QoS 再送 |
 | `nextmqtt_subscriptions_created_total` | counter | 成功した購読 |
 | `nextmqtt_sessions_expired_total` | counter | 期限切れで削除したセッション |
+| `nextmqtt_session_takeovers_total` | counter | 再接続時に他ノードから引き継いだセッション |
+| `nextmqtt_session_replica_recoveries_total` | counter | 所有者消失後にレプリカから復元したセッション |
+| `nextmqtt_session_replica_pushes_total` | counter | ピアへ送ったセッションレプリカ |
 | `nextmqtt_connections_rate_limited_total` | counter | 接続レート制限で拒否した CONNECT |
-| `nextmqtt_publishes_rate_limited_total` | counter | クライアント別レート制限で破棄した PUBLISH |
+| `nextmqtt_publishes_rate_limited_total` | counter | レート制限またはトピッククォータで破棄した PUBLISH |
 | `nextmqtt_clients_connected` | gauge | オンライン接続 |
 | `nextmqtt_sessions` | gauge | レジストリ内のセッション |
 | `nextmqtt_subscriptions` | gauge | 有効な購読 |
 | `nextmqtt_retained_messages` | gauge | retained メッセージ |
 | `nextmqtt_cluster_nodes` | gauge | 既知のクラスタノード |
 | `nextmqtt_build_info` | gauge | バージョンラベル |
+| `nextmqtt_delivery_latency_seconds` | histogram | PUBLISH 受け付けからローカル配信までの時間 |
+| `nextmqtt_authentication_latency_seconds` | histogram | 1 回の CONNECT 認証にかかった時間 |
 
 Prometheus のスクレイプ設定例：
 

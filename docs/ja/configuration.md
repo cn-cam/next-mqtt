@@ -186,8 +186,8 @@ nextmqtt-server
 - クライアントごとのレートを超えた **PUBLISH** は**破棄されますが確認は返します**
   （PUBACK、MQTT 5 の QoS 2 は `0x96 Message rate too high` の PUBREC）。再送を
   防ぐためです。破棄は `nextmqtt_publishes_rate_limited_total`、
-  `nextmqtt_messages_dropped_total`、`nextmqtt_publishes_received_total` に計上
-  されます。
+  `nextmqtt_messages_dropped_total`、`nextmqtt_drops_total{reason="rate_limit"}`、
+  `nextmqtt_publishes_received_total` に計上されます。
 - 接続拒否は `nextmqtt_connections_rate_limited_total` に計上されます。
 
 制限は**クラスタ全体**に対する値です。各ノードは設定レートとバーストを生存ノード数で
