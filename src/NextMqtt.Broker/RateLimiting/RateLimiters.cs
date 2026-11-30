@@ -41,9 +41,22 @@ public sealed class TokenBucket
     /// <param name="refillPerSecond">Sustained rate; must be positive.</param>
     /// <param name="capacity">Burst size; must be positive.</param>
     public TokenBucket(int refillPerSecond, int capacity)
+        : this((double)refillPerSecond, capacity)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(refillPerSecond);
+    }
+
+    /// <summary>Creates a full bucket with a fractional refill rate.</summary>
+    /// <remarks>管理接口按每分钟计价时使用小数速率，避免把 10 次/分放大成 10 次/秒。</remarks>
+    /// <param name="refillPerSecond">Sustained rate; must be finite and positive.</param>
+    /// <param name="capacity">Burst size; must be positive.</param>
+    public TokenBucket(double refillPerSecond, int capacity)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+
+        if (!double.IsFinite(refillPerSecond) || refillPerSecond <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(refillPerSecond));
+        }
 
         _refillPerSecond = refillPerSecond;
         _capacity = capacity;

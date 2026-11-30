@@ -59,7 +59,8 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": "/certs/server.key",
       "Domain": "mqtt.example.com",
       "CertificatePassword": null,
-      "RequireClientCertificate": false
+      "RequireClientCertificate": false,
+      "CertificateReloadSeconds": 0
     },
     "WebSocket": { "Enabled": true, "Path": "/mqtt" },
     "Http": {
@@ -70,6 +71,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": null,
       "Domain": null,
       "CertificatePassword": null,
+      "CertificateReloadSeconds": 0,
       "AllowedOrigins": ["http://localhost:5173"]
     }
   }
@@ -87,15 +89,22 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | `Tls:Domain` | — | 시작 시 인증서가 이 이름을 포함하는지 확인, 아니면 경고만 |
 | `Tls:CertificatePassword` | — | PFX 비밀번호 |
 | `Tls:RequireClientCertificate` | `false` | 클라이언트 인증서 요구(검증은 플랫폼 기본값) |
+| `Tls:CertificateReloadSeconds` | `0` | 이 간격으로 TLS 인증서를 다시 읽음, `0`이면 끔 |
 | `WebSocket:Enabled` | `true` | WebSocket을 통한 MQTT |
 | `WebSocket:Path` | `/mqtt` | HTTP 경로 |
 | `Http:Port` | `8080` | API와 대시보드 포트 |
 | `Http:WebSocketPort` | `8083` | 브라우저 MQTT용 추가 Kestrel 엔드포인트 |
 | `Http:TlsPort` | `8084` | 인증서가 설정된 경우의 HTTPS 엔드포인트 |
+| `Http:CertificateReloadSeconds` | `0` | 이 간격으로 HTTPS 인증서를 다시 읽음, `0`이면 끔 |
 | `Http:AllowedOrigins` | 로컬 개발 주소 | 대시보드 API의 CORS 허용 목록 |
 | `DrainTimeoutSeconds` | `5` | 종료 시 inflight QoS 확인을 기다리는 시간 |
 
 `Http:WebSocketPort`를 `Http:Port`와 같게 하면 추가 엔드포인트가 꺼집니다.
+
+재로드 간격을 설정하면 인증서와 키 파일을 그 간격으로 다시 읽습니다. 새 연결은 새
+인증서를 쓰고, 기존 연결은 닫힐 때까지 이전 인증서를 유지합니다. 재로드가 실패하면
+경고만 남기고 현재 인증서를 계속 쓰므로 반쯤 쓰인 파일 때문에 리스너가 내려가지
+않습니다. 파일은 임시 파일에 쓴 뒤 원자적으로 교체하십시오.
 
 ## Broker
 
@@ -552,8 +561,14 @@ JWT 인증은 MQTT의 비밀번호 필드를 사용합니다. 유효한 HS256 �
   "Admin": {
     "Username": "admin",
     "TokenSecret": null,
+    "PreviousTokenSecrets": [],
     "TokenLifetimeMinutes": 480,
     "MetricsRequireAuth": false,
+    "RequestsPerSecondPerIp": 50,
+    "RequestBurst": 100,
+    "LoginsPerMinutePerIp": 10,
+    "LoginBurst": 10,
+    "TrustForwardedFor": false,
     "ApiKeySha256": []
   }
 }
@@ -563,10 +578,26 @@ JWT 인증은 MQTT의 비밀번호 필드를 사용합니다. 유효한 HS256 �
 | --- | --- |
 | `Username` | 대시보드 사용자 이름 |
 | `PasswordHash` | PBKDF2 해시, `NEXTMQTT_ADMIN_PASSWORD`가 더 간편 |
-| `TokenSecret` | 대시보드 토큰의 HMAC 키 |
+| `TokenSecret` | 대시보드 토큰의 HMAC 키, 새 토큰은 이 키로 서명 |
+| `PreviousTokenSecrets` | 만료 전까지 계속 받는 이전 키 |
 | `TokenLifetimeMinutes` | 토큰 수명, 5–10,080분으로 제한 |
 | `MetricsRequireAuth` | `/metrics`를 관리자 토큰으로 보호 |
+| `RequestsPerSecondPerIp` | 주소별 관리 API 속도, `0`이면 끔 |
+| `RequestBurst` | 일반 제한의 버스트 |
+| `LoginsPerMinutePerIp` | 주소별 로그인 속도, 별도 계산, `0`이면 끔 |
+| `LoginBurst` | 로그인 제한의 버스트 |
+| `TrustForwardedFor` | 신뢰하는 프록시 뒤에서 첫 `X-Forwarded-For` 사용 |
 | `ApiKeySha256` | `X-API-Key`로 받는 SHA-256 16진수 다이제스트 |
+
+제한을 넘으면 `Retry-After`와 함께 `429`를 반환합니다. 로그인 버킷은 별도라서 일반 API
+호출이 비밀번호 시도 예산을 소모하지 않습니다.
+
+모두를 로그아웃시키지 않고 토큰 키를 교체하는 순서:
+
+1. `TokenSecret`(또는 `NEXTMQTT_ADMIN_TOKEN_SECRET`)에 새 값을 설정;
+2. 이전 값을 `PreviousTokenSecrets`(또는
+   `NEXTMQTT_ADMIN_PREVIOUS_TOKEN_SECRETS`에 쉼표로 구분)로 이동;
+3. 재시작하고 `TokenLifetimeMinutes`가 지난 뒤 이전 값을 제거.
 
 API 키 다이제스트를 만듭니다:
 

@@ -77,6 +77,10 @@ public sealed class TlsListenerOptions : TcpListenerOptions
     /// <summary>Request a client certificate; validation uses platform defaults.</summary>
     /// <remarks>只要求客户端出示证书，不做自定义链校验。</remarks>
     public bool RequireClientCertificate { get; set; }
+
+    /// <summary>Seconds between certificate reload checks; zero disables reloading.</summary>
+    /// <remarks>替换文件后新连接使用新证书，已建立的连接保持原证书直到断开。</remarks>
+    public int CertificateReloadSeconds { get; set; }
 }
 
 /// <summary>WebSocket listener path for MQTT.</summary>
@@ -127,6 +131,10 @@ public sealed class HttpListenerOptions
     /// <summary>CORS allow-list for the dashboard API.</summary>
     /// <remarks>开发时指向 Vite 源；生产同源部署可以留空。</remarks>
     public List<string> AllowedOrigins { get; set; } = ["http://localhost:5173"];
+
+    /// <summary>Seconds between HTTPS certificate reload checks; zero disables reloading.</summary>
+    /// <remarks>替换文件后新连接使用新证书；Kestrel 不会中断已有连接。</remarks>
+    public int CertificateReloadSeconds { get; set; }
 }
 
 /// <summary>Management API and bootstrap credentials.</summary>
@@ -160,4 +168,28 @@ public sealed class AdminOptions
     /// <summary>Require a token or API key for <c>/metrics</c>.</summary>
     /// <remarks>默认开放，便于 Prometheus 直接抓取。</remarks>
     public bool MetricsRequireAuth { get; set; }
+
+    /// <summary>Sustained management-API requests per second per source address.</summary>
+    /// <remarks>0 disables the general limit; health endpoints are outside this limiter.</remarks>
+    public int RequestsPerSecondPerIp { get; set; } = 50;
+
+    /// <summary>Burst allowed by the general management-API limit.</summary>
+    /// <remarks>Values below one fall back to the sustained rate.</remarks>
+    public int RequestBurst { get; set; } = 100;
+
+    /// <summary>Sustained login attempts per minute per source address.</summary>
+    /// <remarks>Separate from the general limit so password guessing is slower than normal API use.</remarks>
+    public int LoginsPerMinutePerIp { get; set; } = 10;
+
+    /// <summary>Burst allowed by the login limit.</summary>
+    /// <remarks>Values below one fall back to <see cref="LoginsPerMinutePerIp"/>.</remarks>
+    public int LoginBurst { get; set; } = 10;
+
+    /// <summary>Use the first <c>X-Forwarded-For</c> address instead of the socket peer.</summary>
+    /// <remarks>Only enable behind a trusted proxy that overwrites the header.</remarks>
+    public bool TrustForwardedFor { get; set; }
+
+    /// <summary>Token secrets still accepted while a new secret is rolled out.</summary>
+    /// <remarks>New tokens are signed with <see cref="TokenSecret"/>; old ones stay valid until they expire.</remarks>
+    public List<string> PreviousTokenSecrets { get; set; } = [];
 }

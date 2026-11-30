@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
@@ -64,7 +66,7 @@ if (bool.TryParse(Environment.GetEnvironmentVariable("NEXTMQTT_ALLOW_ANONYMOUS")
     authenticationOptions.AllowAnonymous = allowAnonymous;
 }
 
-MqttCertificateLoader.CertificateBundle? httpsBundle = null;
+ReloadingCertificate? httpsCertificate = null;
 
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
@@ -79,15 +81,23 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 
     if (serverOptions.Http.TlsPort is { } tlsPort && !string.IsNullOrEmpty(serverOptions.Http.CertificatePath))
     {
-        httpsBundle = MqttCertificateLoader.Load(
+        var certificate = new ReloadingCertificate(
             serverOptions.Http.CertificatePath,
             serverOptions.Http.CertificateKeyPath,
-            serverOptions.Http.CertificatePassword);
+            serverOptions.Http.CertificatePassword,
+            serverOptions.Http.Domain,
+            serverOptions.Http.CertificateReloadSeconds);
+        httpsCertificate = certificate;
 
-        kestrel.ListenAnyIP(tlsPort, listen => listen.UseHttps(new HttpsConnectionAdapterOptions
+        kestrel.ListenAnyIP(tlsPort, listen => listen.UseHttps(options =>
         {
-            ServerCertificate = httpsBundle.Certificate,
-            ServerCertificateChain = httpsBundle.Chain,
+            options.OnAuthenticate = (_, ssl) =>
+            {
+                if (certificate.Current is { } snapshot)
+                {
+                    ssl.ServerCertificateContext = snapshot.Context;
+                }
+            };
         }));
     }
 });
@@ -115,6 +125,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton(serverOptions);
 builder.Services.AddSingleton(brokerOptions);
 builder.Services.AddSingleton(adminOptions);
+builder.Services.AddSingleton(_ => new AdminRateLimiter(adminOptions));
 
 var logBuffer = new LogBuffer(2000);
 
@@ -303,26 +314,15 @@ var broker = app.Services.GetRequiredService<MqttBroker>();
 // first connection, not from the first /plugins request.
 app.Services.GetRequiredService<PluginRuntime>();
 var adminAuth = app.Services.GetRequiredService<AdminAuthService>();
+var adminLimiter = app.Services.GetRequiredService<AdminRateLimiter>();
 var clusterRouter = app.Services.GetRequiredService<ClusterRouter>();
 var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.1.2";
 
-if (httpsBundle is not null)
+if (httpsCertificate is not null)
 {
-    var httpsDomain = serverOptions.Http.Domain;
-
-    if (MqttCertificateLoader.CoversDomain(httpsBundle.Certificate, httpsDomain))
-    {
-        app.Logger.LogInformation(
-            "HTTPS certificate serves {Domain}, valid until {Expiry:u}",
-            httpsDomain,
-            httpsBundle.Certificate.NotAfter);
-    }
-    else if (!string.IsNullOrWhiteSpace(httpsDomain))
-    {
-        app.Logger.LogWarning(
-            "HTTPS certificate does not cover {Domain}; browsers will reject it unless the certificate lists that name",
-            httpsDomain);
-    }
+    httpsCertificate.AttachLogger(app.Logger);
+    httpsCertificate.StartWatching();
+    app.Lifetime.ApplicationStopping.Register(httpsCertificate.Dispose);
 }
 
 app.UseWebSockets(new WebSocketOptions
@@ -334,6 +334,37 @@ app.UseCors("dashboard");
 
 app.Use(async (context, next) =>
 {
+    if (context.Request.Path.StartsWithSegments("/api/v1"))
+    {
+        var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        if (adminOptions.TrustForwardedFor
+            && context.Request.Headers.TryGetValue("X-Forwarded-For", out var forwarded))
+        {
+            var first = forwarded.ToString().Split(',')[0].Trim();
+
+            if (IPAddress.TryParse(first, out var parsed))
+            {
+                address = parsed.ToString();
+            }
+        }
+
+        var login = string.Equals(
+            context.Request.Path.Value,
+            "/api/v1/auth/login",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (!adminLimiter.TryAcquire(address, login, out var retryAfter))
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.Response.Headers["Retry-After"] = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                .ToString(CultureInfo.InvariantCulture);
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("rate_limited", "Too many requests; retry later."));
+            return;
+        }
+    }
+
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";

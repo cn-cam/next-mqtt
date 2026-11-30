@@ -19,10 +19,10 @@ public sealed class AdminAuthService
     private readonly string _username;
     /// <summary>PBKDF2 hash of the admin password.</summary>
     private readonly string _passwordHash;
-    /// <summary>Validator shared by tokens issued and tokens presented.</summary>
-    private readonly JwtValidator _validator;
-    /// <summary>HMAC secret used to sign dashboard tokens.</summary>
-    private readonly string _tokenSecret;
+    /// <summary>Validators shared by tokens issued and tokens presented.</summary>
+    private readonly JwtValidator[] _validators;
+    /// <summary>Signing secrets, newest first; the first one signs new tokens.</summary>
+    private readonly string[] _tokenSecrets;
     /// <summary>Token lifetime after clamping to the allowed range.</summary>
     private readonly int _tokenLifetimeMinutes;
     /// <summary>Accepted API key digests, compared case-insensitively.</summary>
@@ -34,23 +34,30 @@ public sealed class AdminAuthService
     private AdminAuthService(
         string username,
         string passwordHash,
-        string tokenSecret,
+        IReadOnlyList<string> tokenSecrets,
         int tokenLifetimeMinutes,
         IEnumerable<string> apiKeyHashes,
         ILogger logger)
     {
         _username = username;
         _passwordHash = passwordHash;
-        _tokenSecret = tokenSecret;
+        _tokenSecrets = [.. tokenSecrets];
         _tokenLifetimeMinutes = tokenLifetimeMinutes;
         _apiKeyHashes = new HashSet<string>(apiKeyHashes, StringComparer.OrdinalIgnoreCase);
         _logger = logger;
 
-        _validator = new JwtValidator(new JwtOptions
+        _validators = [.. _tokenSecrets.Select(secret => new JwtValidator(new JwtOptions
         {
-            Secret = tokenSecret,
+            Secret = secret,
             RequireExpiration = true,
-        });
+        }))];
+
+        if (_tokenSecrets.Length > 1)
+        {
+            logger.LogInformation(
+                "Admin tokens accept {Count} previous signing secret(s); rotate them out after the token lifetime",
+                _tokenSecrets.Length - 1);
+        }
     }
 
     /// <summary>Builds the service from configuration and environment overrides.</summary>
@@ -80,17 +87,34 @@ public sealed class AdminAuthService
         }
 
         var tokenSecret = Environment.GetEnvironmentVariable("NEXTMQTT_ADMIN_TOKEN_SECRET") ?? options.TokenSecret;
+        var tokenSecrets = new List<string>();
 
-        if (string.IsNullOrEmpty(tokenSecret))
+        if (!string.IsNullOrWhiteSpace(tokenSecret))
         {
-            tokenSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            tokenSecrets.Add(tokenSecret);
+        }
+
+        var previous = Environment.GetEnvironmentVariable("NEXTMQTT_ADMIN_PREVIOUS_TOKEN_SECRETS");
+
+        if (!string.IsNullOrWhiteSpace(previous))
+        {
+            tokenSecrets.AddRange(
+                previous.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        tokenSecrets.AddRange(options.PreviousTokenSecrets.Where(secret => !string.IsNullOrWhiteSpace(secret)));
+        tokenSecrets = [.. tokenSecrets.Distinct(StringComparer.Ordinal)];
+
+        if (tokenSecrets.Count == 0)
+        {
+            tokenSecrets.Add(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             logger.LogWarning("No admin token secret configured. Generated an ephemeral signing key; tokens will not survive a restart.");
         }
 
         return new AdminAuthService(
             username,
             passwordHash!,
-            tokenSecret,
+            tokenSecrets,
             Math.Clamp(options.TokenLifetimeMinutes, 5, 10_080),
             options.ApiKeySha256,
             logger);
@@ -125,7 +149,7 @@ public sealed class AdminAuthService
         var header = Base64Url(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""));
         var body = Base64Url(JsonSerializer.SerializeToUtf8Bytes(payload));
         var signature = Base64Url(HMACSHA256.HashData(
-            Encoding.UTF8.GetBytes(_tokenSecret),
+            Encoding.UTF8.GetBytes(_tokenSecrets[0]),
             Encoding.ASCII.GetBytes($"{header}.{body}")));
 
         return $"{header}.{body}.{signature}";
@@ -152,8 +176,20 @@ public sealed class AdminAuthService
         if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
             var token = authorization["Bearer ".Length..].Trim();
+            return ValidateToken(token);
+        }
 
-            if (_validator.TryValidate(token, out var principal, out _))
+        return null;
+    }
+
+    /// <summary>Validates an HS256 token against the current and previous secrets.</summary>
+    /// <remarks>旧密钥保留到已签发令牌过期，轮换期间不会把面板用户踢下线。</remarks>
+    /// <param name="token">JWT without the <c>Bearer</c> prefix.</param>
+    public ClientPrincipal? ValidateToken(string token)
+    {
+        foreach (var validator in _validators)
+        {
+            if (validator.TryValidate(token, out var principal, out _))
             {
                 return principal with { ClientId = string.Empty, IsSuperuser = true };
             }
@@ -161,14 +197,6 @@ public sealed class AdminAuthService
 
         return null;
     }
-
-    /// <summary>Validates an HS256 token and rebuilds the principal.</summary>
-    /// <remarks>供 WebSocket 握手使用，那里拿不到 HttpRequest。</remarks>
-    /// <param name="token">JWT without the <c>Bearer</c> prefix.</param>
-    public ClientPrincipal? ValidateToken(string token)
-        => _validator.TryValidate(token, out var principal, out _)
-            ? principal with { ClientId = string.Empty, IsSuperuser = true }
-            : null;
 
     /// <summary>Hashes an API key for comparison with configured digests.</summary>
     /// <remarks>配置里只存 SHA-256，泄露配置也拿不到可用密钥。</remarks>

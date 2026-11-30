@@ -57,7 +57,8 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": "/certs/server.key",
       "Domain": "mqtt.example.com",
       "CertificatePassword": null,
-      "RequireClientCertificate": false
+      "RequireClientCertificate": false,
+      "CertificateReloadSeconds": 0
     },
     "WebSocket": { "Enabled": true, "Path": "/mqtt" },
     "Http": {
@@ -68,6 +69,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": null,
       "Domain": null,
       "CertificatePassword": null,
+      "CertificateReloadSeconds": 0,
       "AllowedOrigins": ["http://localhost:5173"]
     }
   }
@@ -85,15 +87,21 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | `Tls:Domain` | — | 启动时校验证书是否覆盖该域名，不匹配只告警 |
 | `Tls:CertificatePassword` | — | PFX 密码 |
 | `Tls:RequireClientCertificate` | `false` | 是否要求客户端证书（校验用平台默认策略） |
+| `Tls:CertificateReloadSeconds` | `0` | 按该间隔重新读取 TLS 证书；`0` 关闭 |
 | `WebSocket:Enabled` | `true` | 通过 WebSocket 提供 MQTT |
 | `WebSocket:Path` | `/mqtt` | HTTP 路径 |
 | `Http:Port` | `8080` | API 与控制台端口 |
 | `Http:WebSocketPort` | `8083` | 供浏览器 MQTT 使用的额外 Kestrel 端点 |
 | `Http:TlsPort` | `8084` | 配置证书后的 HTTPS 端点 |
+| `Http:CertificateReloadSeconds` | `0` | 按该间隔重新读取 HTTPS 证书；`0` 关闭 |
 | `Http:AllowedOrigins` | 本地开发地址 | 控制台 API 的 CORS 白名单 |
 | `DrainTimeoutSeconds` | `5` | 停机时等待 inflight QoS 确认的时长 |
 
 `Http:WebSocketPort` 与 `Http:Port` 相同即关闭额外端点。
+
+设置重载间隔后，证书与私钥文件会按该间隔重新读取。新连接使用新证书，已建立的连接
+保持旧证书直到断开。重载失败只记录警告并继续使用当前证书，因此写了一半的文件不会
+让监听器下线。替换文件时应先写临时文件再原子改名，避免读到不完整的 PEM。
 
 ## Broker
 
@@ -531,8 +539,14 @@ JWT 认证使用 MQTT 的密码字段。令牌需具备有效的 HS256 签名、
   "Admin": {
     "Username": "admin",
     "TokenSecret": null,
+    "PreviousTokenSecrets": [],
     "TokenLifetimeMinutes": 480,
     "MetricsRequireAuth": false,
+    "RequestsPerSecondPerIp": 50,
+    "RequestBurst": 100,
+    "LoginsPerMinutePerIp": 10,
+    "LoginBurst": 10,
+    "TrustForwardedFor": false,
     "ApiKeySha256": []
   }
 }
@@ -542,10 +556,26 @@ JWT 认证使用 MQTT 的密码字段。令牌需具备有效的 HS256 签名、
 | --- | --- |
 | `Username` | 控制台用户名 |
 | `PasswordHash` | PBKDF2 哈希；用 `NEXTMQTT_ADMIN_PASSWORD` 更省事 |
-| `TokenSecret` | 控制台令牌的 HMAC 密钥 |
+| `TokenSecret` | 控制台令牌的 HMAC 密钥；新令牌用它签名 |
+| `PreviousTokenSecrets` | 仍接受旧密钥签发的令牌，直到过期 |
 | `TokenLifetimeMinutes` | 令牌有效期，限制在 5–10,080 分钟 |
 | `MetricsRequireAuth` | 是否用管理令牌保护 `/metrics` |
+| `RequestsPerSecondPerIp` | 每个来源地址的管理 API 速率；`0` 关闭 |
+| `RequestBurst` | 普通限流的突发量 |
+| `LoginsPerMinutePerIp` | 每个地址的登录速率，单独计数；`0` 关闭 |
+| `LoginBurst` | 登录限流的突发量 |
+| `TrustForwardedFor` | 在可信代理后使用首个 `X-Forwarded-For` 地址 |
 | `ApiKeySha256` | 允许通过 `X-API-Key` 使用的 SHA-256 十六进制摘要 |
+
+超过限流返回 `429` 并带 `Retry-After`。登录桶与普通接口独立，正常调用不会消耗
+密码尝试预算。
+
+轮换令牌密钥而不让所有人下线：
+
+1. 在 `TokenSecret`（或 `NEXTMQTT_ADMIN_TOKEN_SECRET`）设置新值；
+2. 把旧值放进 `PreviousTokenSecrets`（或逗号分隔写入
+   `NEXTMQTT_ADMIN_PREVIOUS_TOKEN_SECRETS`）；
+3. 重启，等 `TokenLifetimeMinutes` 过去后再删除旧值。
 
 生成 API Key 摘要：
 

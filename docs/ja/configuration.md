@@ -59,7 +59,8 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": "/certs/server.key",
       "Domain": "mqtt.example.com",
       "CertificatePassword": null,
-      "RequireClientCertificate": false
+      "RequireClientCertificate": false,
+      "CertificateReloadSeconds": 0
     },
     "WebSocket": { "Enabled": true, "Path": "/mqtt" },
     "Http": {
@@ -70,6 +71,7 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
       "CertificateKeyPath": null,
       "Domain": null,
       "CertificatePassword": null,
+      "CertificateReloadSeconds": 0,
       "AllowedOrigins": ["http://localhost:5173"]
     }
   }
@@ -87,15 +89,22 @@ NEXTMQTT_CLUSTER__SEEDS__0=http://node-b:8080
 | `Tls:Domain` | — | 起動時に証明書がこの名前をカバーするか確認。不足は警告のみ |
 | `Tls:CertificatePassword` | — | PFX のパスワード |
 | `Tls:RequireClientCertificate` | `false` | クライアント証明書を要求（検証はプラットフォーム既定） |
+| `Tls:CertificateReloadSeconds` | `0` | この間隔で TLS 証明書を読み直す。`0` で無効 |
 | `WebSocket:Enabled` | `true` | WebSocket 経由の MQTT |
 | `WebSocket:Path` | `/mqtt` | HTTP パス |
 | `Http:Port` | `8080` | API とダッシュボードのポート |
 | `Http:WebSocketPort` | `8083` | ブラウザー MQTT 用の追加 Kestrel エンドポイント |
 | `Http:TlsPort` | `8084` | 証明書設定時の HTTPS エンドポイント |
+| `Http:CertificateReloadSeconds` | `0` | この間隔で HTTPS 証明書を読み直す。`0` で無効 |
 | `Http:AllowedOrigins` | ローカル開発用 | ダッシュボード API の CORS 許可リスト |
 | `DrainTimeoutSeconds` | `5` | 停止時に inflight QoS の確認を待つ時間 |
 
 `Http:WebSocketPort` を `Http:Port` と同じにすると追加エンドポイントは無効になります。
+
+再読み込み間隔を設定すると、証明書と鍵のファイルをその間隔で読み直します。新しい接続は
+新しい証明書を使い、既存の接続は閉じるまで元の証明書を保持します。再読み込みに失敗した
+場合は警告を記録して現在の証明書を使い続けるため、書きかけのファイルでリスナーが落ちる
+ことはありません。ファイルは一時ファイルに書いてから原子的に置き換えてください。
 
 ## Broker
 
@@ -556,8 +565,14 @@ JWT 認証は MQTT のパスワードフィールドを使います。有効な 
   "Admin": {
     "Username": "admin",
     "TokenSecret": null,
+    "PreviousTokenSecrets": [],
     "TokenLifetimeMinutes": 480,
     "MetricsRequireAuth": false,
+    "RequestsPerSecondPerIp": 50,
+    "RequestBurst": 100,
+    "LoginsPerMinutePerIp": 10,
+    "LoginBurst": 10,
+    "TrustForwardedFor": false,
     "ApiKeySha256": []
   }
 }
@@ -567,10 +582,26 @@ JWT 認証は MQTT のパスワードフィールドを使います。有効な 
 | --- | --- |
 | `Username` | ダッシュボードのユーザー名 |
 | `PasswordHash` | PBKDF2 ハッシュ。`NEXTMQTT_ADMIN_PASSWORD` の方が簡単 |
-| `TokenSecret` | ダッシュボードトークンの HMAC 鍵 |
+| `TokenSecret` | ダッシュボードトークンの HMAC 鍵。新しいトークンはこれで署名 |
+| `PreviousTokenSecrets` | 有効期限まで受け付ける旧鍵 |
 | `TokenLifetimeMinutes` | トークン寿命。5〜10,080 分に丸め |
 | `MetricsRequireAuth` | `/metrics` を管理者トークンで保護 |
+| `RequestsPerSecondPerIp` | アドレスごとの管理 API レート。`0` で無効 |
+| `RequestBurst` | 通常リミットのバースト |
+| `LoginsPerMinutePerIp` | アドレスごとのログイン回数。別カウント、`0` で無効 |
+| `LoginBurst` | ログインリミットのバースト |
+| `TrustForwardedFor` | 信頼できるプロキシで最初の `X-Forwarded-For` を使う |
 | `ApiKeySha256` | `X-API-Key` で受け付ける SHA-256 の 16 進ダイジェスト |
+
+上限を超えると `Retry-After` 付きの `429` を返します。ログイン用バケットは独立して
+いるため、通常の API 利用がパスワード試行の予算を消費しません。
+
+全員をログアウトせずにトークン鍵をローテーションする手順：
+
+1. `TokenSecret`（または `NEXTMQTT_ADMIN_TOKEN_SECRET`）に新しい値を設定；
+2. 旧値を `PreviousTokenSecrets`（または
+   `NEXTMQTT_ADMIN_PREVIOUS_TOKEN_SECRETS` にカンマ区切り）へ移動；
+3. 再起動し、`TokenLifetimeMinutes` が過ぎてから旧値を削除。
 
 API キーのダイジェストを生成します：
 

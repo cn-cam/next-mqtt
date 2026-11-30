@@ -190,8 +190,8 @@ public sealed class MqttTcpListenerService : BackgroundService
     private readonly ILoggerFactory _loggerFactory;
     /// <summary>Started listeners, stopped first during shutdown.</summary>
     private readonly List<TcpListener> _listeners = [];
-    /// <summary>Loaded certificates, disposed after the listeners stop.</summary>
-    private readonly List<MqttCertificateLoader.CertificateBundle> _certificates = [];
+    /// <summary>Reloading TLS certificate, or null for plain TCP only.</summary>
+    private ReloadingCertificate? _certificate;
     /// <summary>Running connection tasks, awaited during shutdown.</summary>
     private readonly List<Task> _connections = [];
     /// <summary>Guards the listener and connection lists.</summary>
@@ -234,20 +234,17 @@ public sealed class MqttTcpListenerService : BackgroundService
                 throw new InvalidOperationException("TLS listener is enabled but Server:Tls:CertificatePath is not configured.");
             }
 
-            var certificate = MqttCertificateLoader.Load(
+            var certificate = new ReloadingCertificate(
                 _options.Tls.CertificatePath,
                 _options.Tls.CertificateKeyPath,
-                _options.Tls.CertificatePassword);
+                _options.Tls.CertificatePassword,
+                _options.Tls.Domain,
+                _options.Tls.CertificateReloadSeconds);
 
-            if (!string.IsNullOrWhiteSpace(_options.Tls.Domain)
-                && !MqttCertificateLoader.CoversDomain(certificate.Certificate, _options.Tls.Domain))
-            {
-                _logger.LogWarning(
-                    "TLS certificate does not cover {Domain}; clients will reject it unless they disable validation",
-                    _options.Tls.Domain);
-            }
+            certificate.AttachLogger(_logger);
+            certificate.StartWatching();
+            _certificate = certificate;
 
-            _certificates.Add(certificate);
             loops.Add(RunListenerAsync(_options.Tls, certificate, _options.Tls.RequireClientCertificate, stoppingToken));
         }
 
@@ -310,18 +307,8 @@ public sealed class MqttTcpListenerService : BackgroundService
             }
         }
 
-        foreach (var bundle in _certificates)
-        {
-            bundle.Certificate.Dispose();
-
-            if (bundle.Chain is not null)
-            {
-                foreach (var intermediate in bundle.Chain)
-                {
-                    intermediate.Dispose();
-                }
-            }
-        }
+        _certificate?.Dispose();
+        _certificate = null;
     }
 
     /// <summary>Binds one listener and accepts connections until cancellation.</summary>
@@ -332,7 +319,7 @@ public sealed class MqttTcpListenerService : BackgroundService
     /// <param name="cancellationToken">Cancels the accept loop.</param>
     private async Task RunListenerAsync(
         TcpListenerOptions listenerOptions,
-        MqttCertificateLoader.CertificateBundle? certificate,
+        ReloadingCertificate? certificate,
         bool requireClientCertificate,
         CancellationToken cancellationToken)
     {
@@ -404,7 +391,7 @@ public sealed class MqttTcpListenerService : BackgroundService
     /// <param name="cancellationToken">Cancels the connection loop.</param>
     private async Task HandleClientAsync(
         TcpClient client,
-        MqttCertificateLoader.CertificateBundle? certificate,
+        ReloadingCertificate? certificate,
         bool requireClientCertificate,
         CancellationToken cancellationToken)
     {
@@ -418,14 +405,19 @@ public sealed class MqttTcpListenerService : BackgroundService
 
             if (certificate is not null)
             {
+                var snapshot = certificate.Current;
+
+                if (snapshot is null)
+                {
+                    _logger.LogWarning("TLS certificate is unavailable; closing connection from {Remote}", remote);
+                    return;
+                }
+
                 ssl = new SslStream(stream, leaveInnerStreamOpen: false);
                 await ssl.AuthenticateAsServerAsync(
                     new SslServerAuthenticationOptions
                     {
-                        ServerCertificateContext = SslStreamCertificateContext.Create(
-                            certificate.Certificate,
-                            certificate.Chain,
-                            offline: false),
+                        ServerCertificateContext = snapshot.Context,
                         ClientCertificateRequired = requireClientCertificate,
                         EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                     },

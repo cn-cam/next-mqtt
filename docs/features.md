@@ -61,9 +61,11 @@ Legend: ✅ implemented · ⚠️ partial or with documented limits · ❌ not i
 | Anonymous access | ✅ | Explicit opt-in only |
 | Topic ACL | ✅ | Ordered rules, identity placeholders, globs |
 | Retained-read ACL checks | ✅ | Checked again at delivery time |
-| TLS | ✅ | MQTT, dashboard/WSS |
+| TLS | ✅ | MQTT, dashboard/WSS, optional certificate hot reload |
 | Dashboard token auth | ✅ | HS256 bearer tokens |
 | API keys | ✅ | SHA-256 digest allow-list |
+| Admin API rate limits | ✅ | Per-address buckets; login has a separate budget |
+| Token secret rotation | ✅ | Previous secrets stay valid until their tokens expire |
 | Role-based dashboard permissions | ❌ | Single admin role today |
 | Client connection/message rate limits | ✅ | Token buckets per remote address and per client |
 | Topic-level publish quotas | ✅ | One token bucket per topic filter, shared across clients |

@@ -61,7 +61,8 @@ tokens. Set the same value on every node in production.
       "CertificateKeyPath": "/certs/server.key",
       "Domain": "mqtt.example.com",
       "CertificatePassword": null,
-      "RequireClientCertificate": false
+      "RequireClientCertificate": false,
+      "CertificateReloadSeconds": 0
     },
     "WebSocket": { "Enabled": true, "Path": "/mqtt" },
     "Http": {
@@ -72,6 +73,7 @@ tokens. Set the same value on every node in production.
       "CertificateKeyPath": null,
       "Domain": null,
       "CertificatePassword": null,
+      "CertificateReloadSeconds": 0,
       "AllowedOrigins": ["http://localhost:5173"]
     }
   }
@@ -89,15 +91,24 @@ tokens. Set the same value on every node in production.
 | `Tls:Domain` | — | Warn at startup when the certificate does not cover this name |
 | `Tls:CertificatePassword` | — | PFX password |
 | `Tls:RequireClientCertificate` | `false` | Request a client certificate (validation is platform default) |
+| `Tls:CertificateReloadSeconds` | `0` | Re-read the TLS certificate at this interval; `0` disables reloading |
 | `WebSocket:Enabled` | `true` | Serve MQTT over WebSocket |
 | `WebSocket:Path` | `/mqtt` | HTTP path |
 | `Http:Port` | `8080` | API and dashboard port |
 | `Http:WebSocketPort` | `8083` | Additional Kestrel endpoint for browser MQTT |
 | `Http:TlsPort` | `8084` | HTTPS endpoint when a certificate is configured |
+| `Http:CertificateReloadSeconds` | `0` | Re-read the HTTPS certificate at this interval; `0` disables reloading |
 | `Http:AllowedOrigins` | localhost dev origins | CORS allow-list for the dashboard API |
 | `DrainTimeoutSeconds` | `5` | On shutdown, how long to wait for inflight QoS acknowledgements |
 
 Setting `Http:WebSocketPort` equal to `Http:Port` disables the extra endpoint.
+
+When a reload interval is set, the certificate and key files are re-read on that
+interval. New connections use the new certificate; existing connections keep
+their certificate until they close. A failed reload logs a warning and keeps the
+current certificate, so a half-written file does not take the listener down.
+Replace files atomically (write a temporary file and rename it) to avoid reading
+a partial PEM.
 
 ## Broker
 
@@ -571,8 +582,14 @@ Superusers bypass all ACL checks. A user is a superuser when listed in
   "Admin": {
     "Username": "admin",
     "TokenSecret": null,
+    "PreviousTokenSecrets": [],
     "TokenLifetimeMinutes": 480,
     "MetricsRequireAuth": false,
+    "RequestsPerSecondPerIp": 50,
+    "RequestBurst": 100,
+    "LoginsPerMinutePerIp": 10,
+    "LoginBurst": 10,
+    "TrustForwardedFor": false,
     "ApiKeySha256": []
   }
 }
@@ -582,10 +599,27 @@ Superusers bypass all ACL checks. A user is a superuser when listed in
 | --- | --- |
 | `Username` | Dashboard username |
 | `PasswordHash` | PBKDF2 hash; `NEXTMQTT_ADMIN_PASSWORD` is easier |
-| `TokenSecret` | HMAC key for dashboard tokens |
+| `TokenSecret` | HMAC key for dashboard tokens; new tokens are signed with it |
+| `PreviousTokenSecrets` | Old secrets still accepted until their tokens expire |
 | `TokenLifetimeMinutes` | Token lifetime, clamped to 5–10,080 minutes |
 | `MetricsRequireAuth` | Protect `/metrics` with the admin token |
+| `RequestsPerSecondPerIp` | Sustained management-API rate per address; `0` disables |
+| `RequestBurst` | Burst for the general limit |
+| `LoginsPerMinutePerIp` | Separate login rate per address; `0` disables |
+| `LoginBurst` | Burst for the login limit |
+| `TrustForwardedFor` | Use the first `X-Forwarded-For` address behind a trusted proxy |
 | `ApiKeySha256` | SHA-256 hex digests accepted via `X-API-Key` |
+
+Requests over the limit receive `429` with a `Retry-After` header. The login
+bucket is independent, so normal API use cannot consume the password-attempt
+budget.
+
+Rotate a token secret without logging everyone out:
+
+1. Set the new value in `TokenSecret` (or `NEXTMQTT_ADMIN_TOKEN_SECRET`).
+2. Move the old value into `PreviousTokenSecrets` (or comma-separate it in
+   `NEXTMQTT_ADMIN_PREVIOUS_TOKEN_SECRETS`).
+3. Restart, then remove the old value after `TokenLifetimeMinutes` has passed.
 
 Generate an API key hash:
 
