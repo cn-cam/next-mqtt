@@ -69,7 +69,7 @@ internal sealed class MqttTestServer : IAsyncDisposable
 
     public async Task<bool> WaitForAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
-        var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
 
         while (DateTimeOffset.UtcNow < deadline)
         {

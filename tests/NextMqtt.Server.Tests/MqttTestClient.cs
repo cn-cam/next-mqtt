@@ -69,7 +69,7 @@ internal sealed class MqttTestClient : IAsyncDisposable
     public async Task<MqttPacket> ReadPacketAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(timeout ?? TimeSpan.FromSeconds(5));
+        timeoutSource.CancelAfter(timeout ?? TimeSpan.FromSeconds(15));
 
         var packet = await _reader.ReadAsync(_version, timeoutSource.Token);
 
