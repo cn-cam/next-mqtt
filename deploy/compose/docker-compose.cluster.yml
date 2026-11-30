@@ -16,6 +16,7 @@ x-node: &node
     NEXTMQTT_CLUSTER__SECRET: ${NEXTMQTT_CLUSTER_SECRET:-change-me-cluster-secret}
     NEXTMQTT_CLUSTER__HEARTBEATSECONDS: "2"
     NEXTMQTT_CLUSTER__NODETIMEOUTSECONDS: "15"
+    NEXTMQTT_CLUSTER__DATAPORT: ${NEXTMQTT_CLUSTER_DATAPORT:-8090}
     # "file" journals retained messages under /app/data so they survive restarts.
     NEXTMQTT_STORAGE__RETAINED__MODE: ${NEXTMQTT_RETAINED_MODE:-memory}
     NEXTMQTT_STORAGE__RETAINED__PATH: /app/data/retained.log

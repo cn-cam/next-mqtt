@@ -22,3 +22,4 @@ data:
   NEXTMQTT_CLUSTER__HEARTBEATSECONDS: {{ .Values.cluster.heartbeatSeconds | quote }}
   NEXTMQTT_CLUSTER__NODETIMEOUTSECONDS: {{ .Values.cluster.nodeTimeoutSeconds | quote }}
   NEXTMQTT_CLUSTER__REQUESTTIMEOUTSECONDS: {{ .Values.cluster.requestTimeoutSeconds | quote }}
+  NEXTMQTT_CLUSTER__DATAPORT: {{ .Values.cluster.dataPort | quote }}

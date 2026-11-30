@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -53,6 +54,12 @@ public sealed class ClusterRouter : IClusterRouter
     private long _publishesDropped;
     /// <summary>One bounded send queue and pump per peer URL.</summary>
     private readonly ConcurrentDictionary<string, PeerQueue> _queues = new(StringComparer.Ordinal);
+    /// <summary>Inbound listener for the peer data link; null when disabled.</summary>
+    private TcpListener? _dataListener;
+    /// <summary>Accept loop for inbound data links.</summary>
+    private Task? _dataLoop;
+    /// <summary>Outbound persistent data links keyed by peer base URL.</summary>
+    private readonly ConcurrentDictionary<string, ClusterPeerLink> _links = new(StringComparer.Ordinal);
     /// <summary>Guards stop so the leave message is sent at most once.</summary>
     private int _stopped;
 
@@ -114,7 +121,12 @@ public sealed class ClusterRouter : IClusterRouter
             ? $"{Environment.MachineName.ToLowerInvariant()}-{Random.Shared.Next(0x100000, 0xFFFFFF):x6}"
             : _options.NodeId;
 
-        _self = new Member(nodeId, _options.AdvertiseUrl.TrimEnd('/'), DateTimeOffset.UtcNow, []);
+        _self = new Member(
+            nodeId,
+            _options.AdvertiseUrl.TrimEnd('/'),
+            DateTimeOffset.UtcNow,
+            [],
+            _options.DataPort);
         _members[nodeId] = _self;
 
         _logger.LogInformation(
@@ -124,6 +136,20 @@ public sealed class ClusterRouter : IClusterRouter
             _self.AdvertiseUrl);
 
         _loop = Task.Run(() => HeartbeatLoopAsync(_lifetime.Token), CancellationToken.None);
+
+        if (_options.DataPort > 0)
+        {
+            _dataListener = new TcpListener(IPAddress.Any, _options.DataPort);
+            _dataListener.Start();
+            _dataLoop = Task.Run(
+                () => AcceptDataLinksAsync(_dataListener, _lifetime.Token),
+                CancellationToken.None);
+
+            _logger.LogInformation(
+                "Cluster data link listening on 0.0.0.0:{Port}",
+                _options.DataPort);
+        }
+
         return ValueTask.CompletedTask;
     }
 
@@ -137,6 +163,7 @@ public sealed class ClusterRouter : IClusterRouter
         }
 
         _lifetime.Cancel();
+        _dataListener?.Stop();
 
         if (_loop is not null)
         {
@@ -149,6 +176,25 @@ public sealed class ClusterRouter : IClusterRouter
                 // Expected.
             }
         }
+
+        if (_dataLoop is not null)
+        {
+            try
+            {
+                await _dataLoop.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected.
+            }
+        }
+
+        foreach (var link in _links.Values)
+        {
+            link.Dispose();
+        }
+
+        _links.Clear();
 
         foreach (var queue in _queues.Values)
         {
@@ -294,7 +340,7 @@ public sealed class ClusterRouter : IClusterRouter
 
             try
             {
-                created = new PeerQueue(this, member.AdvertiseUrl, _lifetime.Token);
+                created = new PeerQueue(this, member.AdvertiseUrl, member.DataPort, _lifetime.Token);
             }
             catch (ObjectDisposedException)
             {
@@ -344,7 +390,8 @@ public sealed class ClusterRouter : IClusterRouter
                 member.AdvertiseUrl,
                 member.Status(now, timeout),
                 member.LastSeen.ToUnixTimeSeconds(),
-                member.RawFilters))
+                member.RawFilters,
+                member.DataPort))
             .ToArray();
     }
 
@@ -364,7 +411,7 @@ public sealed class ClusterRouter : IClusterRouter
                 []));
         }
 
-        MergeMember(request.NodeId, request.AdvertiseUrl, request.Filters, DateTimeOffset.UtcNow);
+        MergeMember(request.NodeId, request.AdvertiseUrl, request.Filters, request.DataPort, DateTimeOffset.UtcNow);
 
         var response = new ClusterHeartbeatResponse(
             _self.NodeId,
@@ -374,7 +421,8 @@ public sealed class ClusterRouter : IClusterRouter
                 member.AdvertiseUrl,
                 member.Status,
                 member.LastSeenUnix,
-                member.Filters)).ToArray());
+                member.Filters,
+                member.DataPort)).ToArray());
 
         PruneDeadMembers(DateTimeOffset.UtcNow);
         return ValueTask.FromResult(response);
@@ -654,6 +702,137 @@ public sealed class ClusterRouter : IClusterRouter
         catch (OperationCanceledException)
         {
             // Shutdown.
+        }
+    }
+
+    /// <summary>Accepts inbound peer data links until shutdown.</summary>
+    /// <remarks>每条连接独立处理，握手失败直接关闭，不影响监听循环。</remarks>
+    /// <param name="listener">Bound listener.</param>
+    /// <param name="cancellationToken">Stops the accept loop.</param>
+    private async Task AcceptDataLinksAsync(TcpListener listener, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            TcpClient client;
+
+            try
+            {
+                client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (SocketException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (SocketException ex)
+            {
+                _logger.LogDebug(ex, "Cluster data link accept failed");
+                continue;
+            }
+
+            _ = Task.Run(() => HandleDataLinkAsync(client, cancellationToken), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Authenticates one inbound link and applies its batches.</summary>
+    /// <remarks>握手之后不再逐帧应答；批次按到达顺序应用，重复由消息 ID 过滤。</remarks>
+    /// <param name="client">Accepted socket.</param>
+    /// <param name="cancellationToken">Stops the handler on shutdown.</param>
+    private async Task HandleDataLinkAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        using (client)
+        {
+            client.NoDelay = true;
+
+            try
+            {
+                var stream = client.GetStream();
+                var helloFrame = await ClusterDataProtocol.ReadFrameAsync(stream, cancellationToken).ConfigureAwait(false);
+
+                if (helloFrame is not { Type: ClusterDataProtocol.Hello })
+                {
+                    return;
+                }
+
+                var hello = JsonSerializer.Deserialize<ClusterDataHello>(
+                    helloFrame.Value.Payload,
+                    ClusterJson.Options);
+
+                string? error = null;
+
+                if (hello is null || !ClusterDataProtocol.Verify(_options.Secret, hello, out error))
+                {
+                    var rejection = new ClusterDataHelloAck(false, _self?.NodeId, error ?? "invalid hello");
+                    await ClusterDataProtocol.WriteFrameAsync(
+                        stream,
+                        ClusterDataProtocol.HelloAck,
+                        JsonSerializer.SerializeToUtf8Bytes(rejection, ClusterJson.Options),
+                        cancellationToken).ConfigureAwait(false);
+
+                    _logger.LogDebug(
+                        "Rejected cluster data link from {NodeId}: {Reason}",
+                        hello?.NodeId,
+                        error);
+                    return;
+                }
+
+                await ClusterDataProtocol.WriteFrameAsync(
+                    stream,
+                    ClusterDataProtocol.HelloAck,
+                    JsonSerializer.SerializeToUtf8Bytes(
+                        new ClusterDataHelloAck(true, _self?.NodeId, null),
+                        ClusterJson.Options),
+                    cancellationToken).ConfigureAwait(false);
+
+                _logger.LogInformation("Cluster data link established from {NodeId}", hello.NodeId);
+
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var frame = await ClusterDataProtocol.ReadFrameAsync(stream, cancellationToken).ConfigureAwait(false);
+
+                    if (frame is not { Type: ClusterDataProtocol.Batch })
+                    {
+                        return;
+                    }
+
+                    ClusterPublishMessage[]? batch;
+
+                    try
+                    {
+                        batch = JsonSerializer.Deserialize<ClusterPublishMessage[]>(
+                            frame.Value.Payload,
+                            ClusterJson.Options);
+                    }
+                    catch (JsonException)
+                    {
+                        return;
+                    }
+
+                    if (batch is { Length: > 0 })
+                    {
+                        await ProcessPublishBatchAsync(batch, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Shutdown.
+            }
+            catch (IOException ex)
+            {
+                _logger.LogDebug(ex, "Cluster data link closed");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Cluster data link failed");
+            }
         }
     }
 
@@ -1012,7 +1191,8 @@ public sealed class ClusterRouter : IClusterRouter
             _self.NodeId,
             _self.AdvertiseUrl,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            filters);
+            filters,
+            _options.DataPort);
 
         var response = await PostHeartbeatAsync(baseUrl, request, cancellationToken).ConfigureAwait(false);
 
@@ -1037,7 +1217,7 @@ public sealed class ClusterRouter : IClusterRouter
                 seenAt = now;
             }
 
-            MergeMember(member.NodeId, member.AdvertiseUrl, member.Filters, seenAt);
+            MergeMember(member.NodeId, member.AdvertiseUrl, member.Filters, member.DataPort, seenAt);
         }
     }
 
@@ -1099,7 +1279,7 @@ public sealed class ClusterRouter : IClusterRouter
 
                 try
                 {
-                    await SendBatchAsync(queue.Url, batch, cancellationToken).ConfigureAwait(false);
+                    await SendBatchAsync(queue.Url, queue.DataPort, batch, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -1129,9 +1309,42 @@ public sealed class ClusterRouter : IClusterRouter
     /// <param name="cancellationToken">Cancels the request.</param>
     private async Task SendBatchAsync(
         string url,
+        int dataPort,
         List<ClusterPublishMessage> batch,
         CancellationToken cancellationToken)
     {
+        if (dataPort > 0)
+        {
+            var key = LinkKey(url, dataPort);
+            var link = await GetLinkAsync(key, url, dataPort, cancellationToken).ConfigureAwait(false);
+
+            if (link is null)
+            {
+                Interlocked.Add(ref _publishesDropped, batch.Count);
+                return;
+            }
+
+            try
+            {
+                var payload = JsonSerializer.SerializeToUtf8Bytes(batch, ClusterJson.Options);
+                await link.SendBatchAsync(payload, cancellationToken).ConfigureAwait(false);
+                Interlocked.Add(ref _publishesSent, batch.Count);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _links.TryRemove(key, out _);
+                link.Dispose();
+                Interlocked.Add(ref _publishesDropped, batch.Count);
+                _logger.LogDebug(ex, "Cluster data link to {Url} failed", url);
+            }
+
+            return;
+        }
+
         var response = await PostAsync<List<ClusterPublishMessage>, ClusterPublishBatchResponse>(
             url,
             "/internal/cluster/publish/batch",
@@ -1145,6 +1358,119 @@ public sealed class ClusterRouter : IClusterRouter
         }
 
         Interlocked.Add(ref _publishesSent, response.Applied + response.Skipped);
+    }
+
+    /// <summary>Returns a live data link to a peer, connecting on first use.</summary>
+    /// <remarks>同一对端只有一个发送泵，因此这里不需要握手互斥。</remarks>
+    /// <param name="key">Link cache key (URL plus port).</param>
+    /// <param name="baseUrl">Peer base URL from its heartbeat.</param>
+    /// <param name="dataPort">Advertised data port, or 0 to use the local default.</param>
+    /// <param name="cancellationToken">Cancels the connect and handshake.</param>
+    private async Task<ClusterPeerLink?> GetLinkAsync(
+        string key,
+        string baseUrl,
+        int dataPort,
+        CancellationToken cancellationToken)
+    {
+        if (_links.TryGetValue(key, out var link))
+        {
+            return link;
+        }
+
+        if (Volatile.Read(ref _stopped) != 0)
+        {
+            return null;
+        }
+
+        var created = await ConnectLinkAsync(baseUrl, dataPort, cancellationToken).ConfigureAwait(false);
+
+        if (created is null)
+        {
+            return null;
+        }
+
+        if (_links.TryAdd(key, created))
+        {
+            return created;
+        }
+
+        created.Dispose();
+        return _links.TryGetValue(key, out var existing) ? existing : null;
+    }
+
+    /// <summary>Builds the data-link cache key.</summary>
+    /// <param name="url">Peer base URL.</param>
+    /// <param name="dataPort">Advertised data port.</param>
+    private static string LinkKey(string url, int dataPort) => $"{url}|{dataPort}";
+
+    /// <summary>Connects and authenticates one outbound data link.</summary>
+    /// <remarks>握手失败返回 null，由调用方按丢弃处理；下一次批次会重新连接。</remarks>
+    /// <param name="baseUrl">Peer base URL.</param>
+    /// <param name="dataPort">Advertised data port, or 0 to use the local default.</param>
+    /// <param name="cancellationToken">Cancels the connect.</param>
+    private async Task<ClusterPeerLink?> ConnectLinkAsync(
+        string baseUrl,
+        int dataPort,
+        CancellationToken cancellationToken)
+    {
+        if (_self is null || !Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var port = dataPort > 0 ? dataPort : _options.DataPort;
+        if (port <= 0)
+        {
+            return null;
+        }
+
+        var client = new TcpClient { NoDelay = true };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _options.RequestTimeoutSeconds)));
+
+        try
+        {
+            await client.ConnectAsync(uri.Host, port, timeout.Token).ConfigureAwait(false);
+
+            var stream = client.GetStream();
+            var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var hello = new ClusterDataHello(
+                _self.NodeId,
+                timestamp,
+                Convert.ToHexString(
+                    ClusterDataProtocol.Sign(_options.Secret, _self.NodeId, timestamp)));
+
+            await ClusterDataProtocol.WriteFrameAsync(
+                stream,
+                ClusterDataProtocol.Hello,
+                JsonSerializer.SerializeToUtf8Bytes(hello, ClusterJson.Options),
+                timeout.Token).ConfigureAwait(false);
+
+            var reply = await ClusterDataProtocol.ReadFrameAsync(stream, timeout.Token).ConfigureAwait(false);
+
+            if (reply is not { Type: ClusterDataProtocol.HelloAck })
+            {
+                client.Dispose();
+                return null;
+            }
+
+            var ack = JsonSerializer.Deserialize<ClusterDataHelloAck>(
+                reply.Value.Payload,
+                ClusterJson.Options);
+
+            if (ack is not { Accepted: true })
+            {
+                client.Dispose();
+                return null;
+            }
+
+            return new ClusterPeerLink(client);
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException or JsonException)
+        {
+            client.Dispose();
+            return null;
+        }
     }
 
     /// <summary>Signs and posts one cluster request, returning default on any non-success status.</summary>
@@ -1238,7 +1564,12 @@ public sealed class ClusterRouter : IClusterRouter
     }
 
     /// <summary>Validates and stores a member row, logging joins and address changes.</summary>
-    private void MergeMember(string nodeId, string advertiseUrl, string[] filters, DateTimeOffset now)
+    private void MergeMember(
+        string nodeId,
+        string advertiseUrl,
+        string[] filters,
+        int dataPort,
+        DateTimeOffset now)
     {
         if (_self is null
             || string.IsNullOrWhiteSpace(nodeId)
@@ -1277,7 +1608,7 @@ public sealed class ClusterRouter : IClusterRouter
             }
         }
 
-        _members[nodeId] = new Member(nodeId, advertiseUrl.TrimEnd('/'), now, normalizedFilters);
+        _members[nodeId] = new Member(nodeId, advertiseUrl.TrimEnd('/'), now, normalizedFilters, dataPort);
     }
 
     /// <summary>Removes peers that have been silent for three node timeouts.</summary>
@@ -1384,19 +1715,27 @@ public sealed class ClusterRouter : IClusterRouter
     /// <param name="Status">alive, suspect or dead.</param>
     /// <param name="LastSeenUnix">Last successful contact, Unix seconds.</param>
     /// <param name="Filters">Filters the member advertised.</param>
+    /// <param name="DataPort">Advertised TCP data-link port.</param>
     public sealed record MemberSnapshot(
         string NodeId,
         string AdvertiseUrl,
         string Status,
         long LastSeenUnix,
-        string[] Filters);
+        string[] Filters,
+        int DataPort = 0);
 
     /// <summary>One membership row: where to reach a peer and which filters it hosts.</summary>
+    /// <param name="NodeId">Member identifier.</param>
+    /// <param name="AdvertiseUrl">Base URL for heartbeats and the data-link host.</param>
+    /// <param name="LastSeen">Last successful contact.</param>
+    /// <param name="RawFilters">Filters advertised by the member.</param>
+    /// <param name="DataPort">TCP port of the member's data link; 0 falls back to the local setting.</param>
     private sealed record Member(
         string NodeId,
         string AdvertiseUrl,
         DateTimeOffset LastSeen,
-        string[] RawFilters)
+        string[] RawFilters,
+        int DataPort)
     {
         /// <summary>Parsed filters, built on first use and reused for every message.</summary>
         private TopicFilter[]? _parsed;
@@ -1446,6 +1785,49 @@ public sealed class ClusterRouter : IClusterRouter
         }
     }
 
+    /// <summary>Authenticated TCP link to one peer's data listener.</summary>
+    /// <remarks>批次不逐帧应答；连接断开后由下一次发送重新握手。</remarks>
+    private sealed class ClusterPeerLink : IDisposable
+    {
+        /// <summary>Underlying socket.</summary>
+        private readonly TcpClient _client;
+        /// <summary>Stream used for framed writes.</summary>
+        private readonly NetworkStream _stream;
+
+        /// <summary>Wraps a connected and authenticated socket.</summary>
+        /// <param name="client">Socket after the hello handshake.</param>
+        public ClusterPeerLink(TcpClient client)
+        {
+            _client = client;
+            _stream = client.GetStream();
+        }
+
+        /// <summary>Writes one batch frame.</summary>
+        /// <param name="payload">UTF-8 JSON batch.</param>
+        /// <param name="cancellationToken">Cancels the write.</param>
+        public Task SendBatchAsync(byte[] payload, CancellationToken cancellationToken)
+            => ClusterDataProtocol.WriteFrameAsync(
+                _stream,
+                ClusterDataProtocol.Batch,
+                payload,
+                cancellationToken);
+
+        /// <summary>Closes the socket.</summary>
+        public void Dispose()
+        {
+            try
+            {
+                _stream.Dispose();
+            }
+            catch (Exception)
+            {
+                // Already closed.
+            }
+
+            _client.Dispose();
+        }
+    }
+
     /// <summary>Bounded outbound queue plus the pump that posts it in batches.</summary>
     /// <remarks>每个对端一条队列；队列满时发布路径直接丢弃，不阻塞本地路由。</remarks>
     private sealed class PeerQueue : IDisposable
@@ -1455,8 +1837,11 @@ public sealed class ClusterRouter : IClusterRouter
         /// <summary>Linked to the router lifetime so shutdown stops the pump.</summary>
         private readonly CancellationTokenSource _cancellation;
 
-        /// <summary>Peer base URL; also the dictionary key.</summary>
+        /// <summary>Peer base URL; also part of the dictionary key.</summary>
         public string Url { get; }
+
+        /// <summary>Data-link port advertised by the peer; 0 uses the local default.</summary>
+        public int DataPort { get; }
 
         /// <summary>Reader consumed by the pump.</summary>
         public ChannelReader<ClusterPublishMessage> Reader => _channel.Reader;
@@ -1467,10 +1852,12 @@ public sealed class ClusterRouter : IClusterRouter
         /// <summary>Creates the queue and starts its pump.</summary>
         /// <param name="owner">Router that sends the batches.</param>
         /// <param name="url">Peer base URL.</param>
+        /// <param name="dataPort">Data-link port advertised by the peer.</param>
         /// <param name="lifetime">Router lifetime token.</param>
-        public PeerQueue(ClusterRouter owner, string url, CancellationToken lifetime)
+        public PeerQueue(ClusterRouter owner, string url, int dataPort, CancellationToken lifetime)
         {
             Url = url;
+            DataPort = dataPort;
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _channel = Channel.CreateBounded<ClusterPublishMessage>(
                 new BoundedChannelOptions(Math.Clamp(owner._options.PublishQueueCapacity, 16, 1_000_000))

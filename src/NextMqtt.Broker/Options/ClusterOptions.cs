@@ -80,4 +80,11 @@ public sealed class ClusterOptions
     /// <summary>Soft byte ceiling for one forwarded batch, measured before JSON encoding.</summary>
     /// <remarks>base64 与 JSON 会放大体积，默认值需明显低于节点间请求的 4 MiB 上限。</remarks>
     public int PublishBatchBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>TCP port of the persistent peer data link; 0 keeps forwarding over HTTP batches.</summary>
+    /// <remarks>
+    /// 控制面仍走签名 HTTP；数据面在这条长连接上发送批次。所有节点必须使用同一个端口，
+    /// 且该端口只需在节点之间可达，不要暴露给客户端网络。设为 0 时退回 HTTP 批量转发。
+    /// </remarks>
+    public int DataPort { get; set; } = 8090;
 }

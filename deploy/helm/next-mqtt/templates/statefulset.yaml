@@ -66,6 +66,8 @@ spec:
               containerPort: {{ .Values.http.port }}
             - name: ws
               containerPort: {{ .Values.http.wsPort }}
+            - name: cluster-data
+              containerPort: {{ .Values.cluster.dataPort }}
           envFrom:
             - configMapRef:
                 name: {{ include "nextmqtt.fullname" . }}-config

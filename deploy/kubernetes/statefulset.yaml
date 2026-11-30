@@ -55,6 +55,8 @@ spec:
               containerPort: 8080
             - name: ws
               containerPort: 8083
+            - name: cluster-data
+              containerPort: 8090
           envFrom:
             - configMapRef:
                 name: nextmqtt-config

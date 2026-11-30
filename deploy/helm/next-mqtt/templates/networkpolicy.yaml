@@ -21,4 +21,6 @@ spec:
           protocol: TCP
         - port: {{ .Values.http.wsPort }}
           protocol: TCP
+        - port: {{ .Values.cluster.dataPort }}
+          protocol: TCP
 {{- end }}

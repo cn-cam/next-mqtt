@@ -164,6 +164,7 @@ public class ClusterTests
         var options = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = "cluster-test-secret-1234567890",
@@ -198,6 +199,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -209,6 +211,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -316,6 +319,7 @@ public class ClusterTests
         var options = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -364,6 +368,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -375,6 +380,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -461,6 +467,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -472,6 +479,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -553,6 +561,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -565,6 +574,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -667,6 +677,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = "secret-owned-by-node-a-000000",
@@ -678,6 +689,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = "secret-owned-by-node-b-000000",
@@ -738,6 +750,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -750,6 +763,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -840,6 +854,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -852,6 +867,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -953,6 +969,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -966,6 +983,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -1054,6 +1072,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -1066,6 +1085,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -1249,6 +1269,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -1260,6 +1281,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -1314,6 +1336,7 @@ public class ClusterTests
         var options = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,
@@ -1357,6 +1380,7 @@ public class ClusterTests
         var optionsA = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-a",
             AdvertiseUrl = "http://node-a",
             Secret = secret,
@@ -1369,6 +1393,7 @@ public class ClusterTests
         var optionsB = new NextMqtt.Broker.Options.ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = "node-b",
             AdvertiseUrl = "http://node-b",
             Secret = secret,

@@ -23,3 +23,5 @@ spec:
           protocol: TCP
         - port: 8084
           protocol: TCP
+        - port: 8090
+          protocol: TCP

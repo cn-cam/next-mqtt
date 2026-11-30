@@ -15,6 +15,7 @@ public sealed class ClusterSharedSubscriptionTests
         var options = new ClusterOptions
         {
             Enabled = true,
+            DataPort = 0,
             NodeId = nodeId,
             AdvertiseUrl = $"http://{nodeId}",
             Secret = Secret,

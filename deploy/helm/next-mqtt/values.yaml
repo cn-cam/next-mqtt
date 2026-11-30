@@ -34,6 +34,7 @@ cluster:
   heartbeatSeconds: 2
   nodeTimeoutSeconds: 15
   requestTimeoutSeconds: 5
+  dataPort: 8090
 
 # Use an existing Secret with keys admin-password, token-secret and
 # cluster-secret instead of the generated one.
