@@ -24,6 +24,7 @@ interface Labels {
   tls: string
   operations: string
   clustering: string
+  consistency: string
   concepts: string
   reference: string
   cli: string
@@ -59,6 +60,7 @@ const en: Labels = {
   tls: 'TLS',
   operations: 'Operations',
   clustering: 'Clustering',
+  consistency: 'Consistency',
   concepts: 'Concepts',
   reference: 'Reference',
   cli: 'CLI',
@@ -94,6 +96,7 @@ const zh: Labels = {
   tls: 'TLS',
   operations: '运维',
   clustering: '集群',
+  consistency: '一致性',
   concepts: '核心概念',
   reference: '参考',
   cli: '命令行',
@@ -129,6 +132,7 @@ const ja: Labels = {
   tls: 'TLS',
   operations: '運用',
   clustering: 'クラスタ',
+  consistency: '一貫性',
   concepts: 'コンセプト',
   reference: 'リファレンス',
   cli: 'CLI',
@@ -164,6 +168,7 @@ const ko: Labels = {
   tls: 'TLS',
   operations: '운영',
   clustering: '클러스터',
+  consistency: '일관성',
   concepts: '개념',
   reference: '레퍼런스',
   cli: 'CLI',
@@ -222,6 +227,7 @@ function sidebar(prefix: string, t: Labels) {
         { text: t.architecture, link: `${prefix}/architecture` },
         { text: t.protocol, link: `${prefix}/protocol` },
         { text: t.clustering, link: `${prefix}/clustering` },
+        { text: t.consistency, link: `${prefix}/consistency` },
         { text: t.security, link: `${prefix}/security` },
       ],
     },
