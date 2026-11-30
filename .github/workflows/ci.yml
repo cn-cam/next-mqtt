@@ -162,3 +162,24 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"username":"admin","password":"ci-password"}' | grep -q '"token"'
           docker rm -f nextmqtt-ci
+      - name: Smoke test HTTPS startup
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /tmp/tls.key -out /tmp/tls.pem -days 1 \
+            -subj "/CN=localhost" >/dev/null 2>&1
+          chmod 644 /tmp/tls.key /tmp/tls.pem
+          docker run -d --name nextmqtt-ci-tls -p 8443:8443 \
+            -e NEXTMQTT_ADMIN_PASSWORD=ci-password \
+            -e NEXTMQTT_SERVER__HTTP__TLSPORT=8443 \
+            -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+            -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
+            -e NEXTMQTT_SERVER__HTTP__CERTIFICATERELOADSECONDS=1 \
+            -v /tmp/tls.pem:/certs/server.pem:ro \
+            -v /tmp/tls.key:/certs/server.key:ro \
+            nextmqtt:ci
+          for i in $(seq 1 30); do
+            if curl -fskS https://localhost:8443/healthz >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fskS https://localhost:8443/healthz
+          docker rm -f nextmqtt-ci-tls
