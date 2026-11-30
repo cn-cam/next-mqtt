@@ -1,0 +1,69 @@
+# Test report
+
+Verification snapshot for NextMQTT 0.28.0 (2026-11-30). It records what was
+checked, what passed and what is deliberately out of scope; performance numbers
+live on the [Benchmarks](/benchmarks) page.
+
+## Delivery status
+
+| Phase | Release | Scope | Status |
+| --- | --- | --- | --- |
+| P1 | 0.24.0 | Outbound batching, cheaper message ids, shared properties, shared-group lookup | Complete |
+| P2 | 0.25.0 | Concurrent subscription matching, pooled match lists, single-match fast path | Complete |
+| P3 | 0.26.0 | Shared QoS 0 frames for fan-out, per-thread encoder buffer | Complete |
+| P4a | 0.27.0 | Per-peer forward queues, batched HTTP forwarding, queue drain on ack | Complete |
+| P4b | 0.28.0 | Persistent TCP data link with framed batches and HMAC handshake | Complete |
+
+## Automated checks
+
+| Check | Result |
+| --- | --- |
+| `dotnet build -c Release` | 0 errors |
+| Core tests | 63 passed |
+| Broker tests | 127 passed |
+| Server tests | 43 passed |
+| Total | 233 passed, 0 failed |
+| Dashboard typecheck and build | Passed |
+| Documentation build (four locales) | Passed |
+| Documentation coverage, structure and i18n | Passed |
+| API surface parity (19 endpoints) | Passed |
+| Compliance scan | Passed |
+
+## Cross-node verification
+
+Three-node Compose stack on one host, broker image `0.28.0`:
+
+| Test | Result |
+| --- | --- |
+| Cross-node publish and subscribe, 200 QoS 1 messages | 200 / 200 |
+| Shared subscription across two nodes, 100 messages | 50 / 50, 100 unique, no duplicates |
+| Session handover across nodes, 25 queued messages | 25 / 25 |
+| 1,000 QoS 1 messages through the TCP data link | 1,000 / 1,000 |
+
+## Known limitations
+
+- A cross-node burst larger than the receiver's `Broker:MaxQueuedMessages` still
+  drops at the bounded session queue; this is back-pressure, not a transport
+  failure.
+- The TCP data link authenticates peers with the cluster secret but does not
+  encrypt frames. Keep `Cluster:DataPort` on a private network or tunnel.
+- A failed data-link connection is retried on the next batch without a backoff
+  timer; while a peer is down, batches are dropped and counted in
+  `PublishesDropped`.
+- Forwarded batches still carry JSON with base64 payloads; a compact binary
+  encoding is future work.
+- Shared QoS 0 frames apply only when the message has no MQTT 5 properties and
+  the connection did not negotiate an outbound topic alias.
+- Integration tests use generous timeouts so parallel runs on slow CI runners do
+  not fail spuriously.
+
+## Reproducing
+
+```bash
+dotnet test NextMqtt.slnx -c Release
+node web/bench-fanout.mjs 200 500
+node web/bench-mixed.mjs 30 10 200
+```
+
+The cluster checks use `docker compose -f deploy/compose/docker-compose.cluster.yml
+up -d` and the three exposed MQTT ports.

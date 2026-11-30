@@ -28,6 +28,7 @@ interface Labels {
   reference: string
   cli: string
   benchmarks: string
+  testReport: string
   adr: string
   prev: string
   next: string
@@ -62,6 +63,7 @@ const en: Labels = {
   reference: 'Reference',
   cli: 'CLI',
   benchmarks: 'Benchmarks',
+  testReport: 'Test report',
   adr: 'Architecture decisions',
   prev: 'Previous',
   next: 'Next',
@@ -96,6 +98,7 @@ const zh: Labels = {
   reference: '参考',
   cli: '命令行',
   benchmarks: '基准测试',
+  testReport: '测试报告',
   adr: '架构决策',
   prev: '上一页',
   next: '下一页',
@@ -130,6 +133,7 @@ const ja: Labels = {
   reference: 'リファレンス',
   cli: 'CLI',
   benchmarks: 'ベンチマーク',
+  testReport: 'テストレポート',
   adr: '設計判断',
   prev: '前へ',
   next: '次へ',
@@ -164,6 +168,7 @@ const ko: Labels = {
   reference: '레퍼런스',
   cli: 'CLI',
   benchmarks: '벤치마크',
+  testReport: '테스트 보고서',
   adr: '아키텍처 결정',
   prev: '이전',
   next: '다음',
@@ -228,6 +233,7 @@ function sidebar(prefix: string, t: Labels) {
         { text: t.deploy, link: `${prefix}/deployment` },
         { text: t.development, link: `${prefix}/development` },
         { text: t.benchmarks, link: `${prefix}/benchmarks` },
+        { text: t.testReport, link: `${prefix}/test-report` },
         { text: t.adr, link: `${prefix}/adr/` },
         { text: t.roadmap, link: `${prefix}/roadmap` },
         { text: t.faq, link: `${prefix}/faq` },
