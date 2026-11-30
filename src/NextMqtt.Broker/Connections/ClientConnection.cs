@@ -1285,7 +1285,6 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
         };
     }
 
-    /// <summary>One queued frame plus the optional waiter released after it is written.</summary>
     /// <summary>One queued write: a packet to encode, a shared frame, or a completion.</summary>
     /// <remarks>共享帧在入队前已增加引用，写循环复制到批缓冲后立即释放。</remarks>
     /// <param name="Packet">Packet to encode, or null for a shared frame.</param>

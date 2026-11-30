@@ -47,9 +47,11 @@ public sealed class SharedFrame
     }
 
     /// <summary>Adds one reference before the frame is handed to a consumer.</summary>
+    /// <remarks>每个入队的连接各持一份引用；未入队时不要调用。</remarks>
     public void AddRef() => Interlocked.Increment(ref _references);
 
     /// <summary>Drops one reference; the last one returns the buffer to the pool.</summary>
+    /// <remarks>引用计数归零后不得再访问 <see cref="Memory"/>。</remarks>
     public void Release()
     {
         if (Interlocked.Decrement(ref _references) == 0)
