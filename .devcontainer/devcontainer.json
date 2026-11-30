@@ -1,0 +1,36 @@
+{
+  "name": "NextMQTT demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest",
+      "moby": true
+    }
+  },
+  "containerEnv": {
+    "NEXTMQTT_ADMIN_PASSWORD": "nextmqtt-demo"
+  },
+  "forwardPorts": [8080, 8083, 1883],
+  "portsAttributes": {
+    "8080": {
+      "label": "Dashboard",
+      "onAutoForward": "openBrowser"
+    },
+    "8083": {
+      "label": "MQTT over WebSocket",
+      "onAutoForward": "silent"
+    },
+    "1883": {
+      "label": "MQTT TCP (inside the codespace only)",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "docker compose -f deploy/demo/docker-compose.yml up -d --build",
+  "postStartCommand": "docker compose -f deploy/demo/docker-compose.yml up -d",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb",
+    "storage": "16gb"
+  },
+  "remoteUser": "vscode"
+}

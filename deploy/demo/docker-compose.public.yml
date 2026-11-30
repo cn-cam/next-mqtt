@@ -1,0 +1,41 @@
+name: nextmqtt-demo
+
+# Public demo override: Caddy is the only public entry point on 80/443 and
+# proxies WebSocket MQTT at /mqtt. The dashboard stays on host loopback for the
+# operator (reach it through an SSH tunnel), and the MQTT TCP port is not
+# published at all.
+#
+#   DEMO_HOST=demo.example.com NEXTMQTT_ADMIN_PASSWORD='...' \
+#     docker compose -f deploy/demo/docker-compose.yml \
+#                    -f deploy/demo/docker-compose.public.yml up -d
+#
+# Requires Compose 2.24.4 or newer for `!override` on the ports list.
+
+services:
+  demo:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    environment:
+      NEXTMQTT_ADMIN_PASSWORD: ${NEXTMQTT_ADMIN_PASSWORD:?set NEXTMQTT_ADMIN_PASSWORD}
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: nextmqtt-demo-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?set DEMO_HOST to the public demo hostname}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - demo
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  caddy-data:
+  caddy-config:

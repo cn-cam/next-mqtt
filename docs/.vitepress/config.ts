@@ -18,6 +18,7 @@ interface Labels {
   developmentLog: string
   licences: string
   gettingStarted: string
+  demo: string
   configuration: string
   authentication: string
   tls: string
@@ -51,6 +52,7 @@ const en: Labels = {
   developmentLog: 'Development log',
   licences: 'Third-party licences',
   gettingStarted: 'Getting started',
+  demo: 'Demo',
   configuration: 'Configuration',
   authentication: 'Authentication & ACL',
   tls: 'TLS',
@@ -84,6 +86,7 @@ const zh: Labels = {
   developmentLog: '开发日志',
   licences: '第三方许可',
   gettingStarted: '快速开始',
+  demo: '演示环境',
   configuration: '配置',
   authentication: '认证与 ACL',
   tls: 'TLS',
@@ -117,6 +120,7 @@ const ja: Labels = {
   developmentLog: '開発ログ',
   licences: 'サードパーティライセンス',
   gettingStarted: 'はじめに',
+  demo: 'デモ',
   configuration: '設定',
   authentication: '認証と ACL',
   tls: 'TLS',
@@ -150,6 +154,7 @@ const ko: Labels = {
   developmentLog: '개발 로그',
   licences: '서드파티 라이선스',
   gettingStarted: '시작하기',
+  demo: '데모',
   configuration: '설정',
   authentication: '인증 및 ACL',
   tls: 'TLS',
@@ -181,6 +186,7 @@ function nav(prefix: string, t: Labels) {
     {
       text: t.more,
       items: [
+        { text: t.demo, link: `${prefix}/demo` },
         { text: t.security, link: `${prefix}/security` },
         { text: t.development, link: `${prefix}/development` },
         { text: t.roadmap, link: `${prefix}/roadmap` },
@@ -197,6 +203,7 @@ function sidebar(prefix: string, t: Labels) {
       text: t.guide,
       items: [
         { text: t.gettingStarted, link: `${prefix}/getting-started` },
+        { text: t.demo, link: `${prefix}/demo` },
         { text: t.features, link: `${prefix}/features` },
         { text: t.configuration, link: `${prefix}/configuration` },
         { text: t.authentication, link: `${prefix}/authentication` },

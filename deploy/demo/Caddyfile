@@ -1,0 +1,11 @@
+# Public NextMQTT demo: terminate TLS once and expose MQTT over WebSocket.
+# Caddy obtains and renews the certificate for DEMO_HOST automatically.
+{$DEMO_HOST} {
+	encode gzip
+
+	handle /mqtt* {
+		reverse_proxy demo:8083
+	}
+
+	respond "NextMQTT demo. MQTT over WebSocket: wss://{$DEMO_HOST}/mqtt" 200
+}

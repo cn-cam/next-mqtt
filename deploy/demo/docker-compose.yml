@@ -1,0 +1,46 @@
+name: nextmqtt-demo
+
+# Single-node demo: anonymous clients may only use demo/#, the dashboard stays
+# behind admin login, and per-client rates are capped. Not a production profile.
+#
+#   docker compose -f deploy/demo/docker-compose.yml up -d --build
+#
+# Override the dashboard password before exposing the demo publicly.
+
+services:
+  demo:
+    image: ghcr.io/cn-cam/next-mqtt:${NEXTMQTT_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: nextmqtt-demo
+    restart: unless-stopped
+    ports:
+      - "${NEXTMQTT_DEMO_MQTT_PORT:-1883}:1883"
+      - "${NEXTMQTT_DEMO_HTTP_PORT:-8080}:8080"
+      - "${NEXTMQTT_DEMO_WS_PORT:-8083}:8083"
+    environment:
+      NEXTMQTT_ADMIN_PASSWORD: ${NEXTMQTT_ADMIN_PASSWORD:-nextmqtt-demo}
+      NEXTMQTT_AUTHENTICATION__ALLOWANONYMOUS: "true"
+      NEXTMQTT_ACL__DEFAULTPOLICY: Deny
+      NEXTMQTT_ACL__RULES__0__EFFECT: Allow
+      NEXTMQTT_ACL__RULES__0__ACTION: Both
+      NEXTMQTT_ACL__RULES__0__TOPIC: "demo/#"
+      NEXTMQTT_RATELIMITS__CONNECTPERSECONDPERIP: "10"
+      NEXTMQTT_RATELIMITS__CONNECTBURST: "20"
+      NEXTMQTT_RATELIMITS__PUBLISHPERSECONDPERCLIENT: "20"
+      NEXTMQTT_RATELIMITS__PUBLISHBURST: "40"
+      NEXTMQTT_BROKER__MAXPACKETSIZE: "65536"
+      NEXTMQTT_BROKER__MAXINFLIGHTMESSAGES: "16"
+      NEXTMQTT_BROKER__MAXQUEUEDMESSAGES: "200"
+      NEXTMQTT_STORAGE__RETAINED__MODE: Memory
+      NEXTMQTT_STORAGE__SESSION__MODE: Memory
+      NEXTMQTT_STORAGE__REPLICAS__MODE: Memory
+      NEXTMQTT_CLUSTER__ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
