@@ -263,6 +263,17 @@ queued messages after a restart, so a duplicate is possible and the window is
 bounded by `MaxInflightMessages`. Snapshots are also written on graceful
 shutdown.
 
+### Format versions
+
+All three files carry a format version. A retained journal starts with
+`#nextmqtt.retained 2`; every persisted session and replica record stores
+`formatVersion: 2`. Files without a version are legacy format 1 and are upgraded
+the next time they are written; the retained journal is rewritten once at
+startup. A file written by a newer build is rejected with a clear error and left
+untouched, so upgrade NextMQTT instead of downgrading and losing data. Older
+builds skip the retained header and ignore the version field, which keeps
+rollback safe as long as the newer format did not add fields.
+
 ### Session replicas
 
 Replicas received from peers are in memory by default. Persisting them keeps the

@@ -5,6 +5,22 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.31.0] - 2026-11-30
+
+### Added
+
+- On-disk format versions for retained journals, session snapshots and session
+  replicas. Unversioned files are read as version 1 and upgraded on the next
+  write; the retained journal is rewritten once at startup.
+- `StorageFormatVersionException` when a file was written by a newer build. The
+  broker refuses to start and leaves the file untouched instead of overwriting
+  data it cannot understand.
+
+### Changed
+
+- Session and replica records carry `formatVersion`; the retained journal starts
+  with a `#nextmqtt.retained 2` header that older builds skip.
+
 ## [0.30.0] - 2026-11-30
 
 ### Added
@@ -821,7 +837,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.31.0
 [0.30.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.30.0
 [0.29.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.29.0
 [0.28.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.28.0
