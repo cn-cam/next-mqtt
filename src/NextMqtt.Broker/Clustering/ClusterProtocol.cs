@@ -174,6 +174,12 @@ public sealed record ClusterPublishMessage(
     string? SharedGroup = null,
     long? RetainedAtUnix = null);
 
+/// <summary>Result of one forwarded publish batch.</summary>
+/// <remarks>接收端逐条路由；重复或不合法消息计入 <c>Skipped</c>，不会回滚已应用的消息。</remarks>
+/// <param name="Applied">Messages routed to local sessions or retained state.</param>
+/// <param name="Skipped">Messages dropped as duplicates or invalid.</param>
+public sealed record ClusterPublishBatchResponse(int Applied, int Skipped);
+
 /// <summary>One retained message sent to a node that just joined.</summary>
 /// <remarks>用于新节点补齐保留消息；时间戳原样保留，才能继续按 last-write-wins 合并。</remarks>
 /// <param name="Topic">Topic the value is stored under.</param>

@@ -94,6 +94,42 @@ public static class ClusterEndpoints
                 : StatusCodes.Status409Conflict;
         });
 
+        app.MapPost("/internal/cluster/publish/batch", async context =>
+        {
+            var body = await ReadBodyAsync(context);
+
+            if (body is null)
+            {
+                return;
+            }
+
+            if (!Verify(context, router.Secret, body))
+            {
+                return;
+            }
+
+            ClusterPublishMessage[]? messages;
+
+            try
+            {
+                messages = JsonSerializer.Deserialize<ClusterPublishMessage[]>(body, ClusterJson.Options);
+            }
+            catch (JsonException)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            if (messages is null || messages.Length == 0)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            var response = await router.ProcessPublishBatchAsync(messages, context.RequestAborted);
+            await context.Response.WriteAsJsonAsync(response, ClusterJson.Options);
+        });
+
         app.MapPost("/internal/cluster/leave", async context =>
         {
             var body = await ReadBodyAsync(context);

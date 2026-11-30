@@ -64,6 +64,17 @@ internal sealed class ClusterHttpNetwork : HttpMessageHandler
             };
         }
 
+        if (path.EndsWith("/publish/batch", StringComparison.Ordinal))
+        {
+            var messages = JsonSerializer.Deserialize<ClusterPublishMessage[]>(body, ClusterJson.Options)!;
+            var batchResponse = await router.ProcessPublishBatchAsync(messages, cancellationToken);
+            var json = JsonSerializer.SerializeToUtf8Bytes(batchResponse, ClusterJson.Options);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(json),
+            };
+        }
+
         if (path.EndsWith("/publish", StringComparison.Ordinal))
         {
             var message = JsonSerializer.Deserialize<ClusterPublishMessage>(body, ClusterJson.Options)!;
@@ -1335,5 +1346,102 @@ public class ClusterTests
 
         await router.StopAsync();
         http.Dispose();
+    }
+
+    [Fact]
+    public async Task Forwarded_publishes_are_queued_and_delivered_in_order()
+    {
+        const string secret = "cluster-test-secret-1234567890";
+        var network = new ClusterHttpNetwork();
+
+        var optionsA = new NextMqtt.Broker.Options.ClusterOptions
+        {
+            Enabled = true,
+            NodeId = "node-a",
+            AdvertiseUrl = "http://node-a",
+            Secret = secret,
+            HeartbeatSeconds = 60,
+            NodeTimeoutSeconds = 10,
+            PublishBatchSize = 16,
+            PublishQueueCapacity = 256,
+        };
+
+        var optionsB = new NextMqtt.Broker.Options.ClusterOptions
+        {
+            Enabled = true,
+            NodeId = "node-b",
+            AdvertiseUrl = "http://node-b",
+            Secret = secret,
+            HeartbeatSeconds = 60,
+            NodeTimeoutSeconds = 10,
+        };
+
+        var http = new HttpClient(network) { Timeout = TimeSpan.FromSeconds(5) };
+        var routerA = new ClusterRouter(optionsA, Microsoft.Extensions.Logging.Abstractions.NullLogger<ClusterRouter>.Instance, http);
+        var routerB = new ClusterRouter(optionsB, Microsoft.Extensions.Logging.Abstractions.NullLogger<ClusterRouter>.Instance, http);
+
+        network.Register("node-a", routerA);
+        network.Register("node-b", routerB);
+
+        var brokerA = TestBroker.Create(cluster: routerA);
+        var brokerB = TestBroker.Create(cluster: routerB);
+
+        network.RegisterBroker("node-a", brokerA);
+        network.RegisterBroker("node-b", brokerB);
+
+        routerA.AttachBroker(brokerA);
+        routerB.AttachBroker(brokerB);
+
+        await routerA.StartAsync();
+        await routerB.StartAsync();
+
+        try
+        {
+            var (_, _, connection) = await TestBroker.ConnectAsync("sub", broker: brokerB);
+
+            brokerB.Subscriptions.AddOrReplace(new NextMqtt.Broker.Subscriptions.Subscription
+            {
+                ClientId = "sub",
+                Filter = NextMqtt.Core.Topics.TopicFilter.Parse("fwd/#"),
+                Options = new MqttSubscriptionOptions(MqttQoS.AtMostOnce),
+            });
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            await routerA.ProcessHeartbeatAsync(
+                new ClusterHeartbeatRequest("node-b", "http://node-b", now, ["fwd/#"]));
+            await routerB.ProcessHeartbeatAsync(
+                new ClusterHeartbeatRequest("node-a", "http://node-a", now, []));
+
+            for (var i = 0; i < 50; i++)
+            {
+                await brokerA.RouteAsync(
+                    new PublishPacket
+                    {
+                        Topic = "fwd/1",
+                        Payload = Encoding.UTF8.GetBytes($"m{i}"),
+                        QoS = MqttQoS.AtMostOnce,
+                    },
+                    sourceClientId: "publisher");
+            }
+
+            for (var i = 0; i < 200 && (connection.Publishes().Count < 50 || routerA.PublishesSent < 50); i++)
+            {
+                await Task.Delay(20);
+            }
+
+            var delivered = connection.Publishes();
+            Assert.Equal(50, delivered.Count);
+            Assert.Equal(
+                Enumerable.Range(0, 50).Select(index => $"m{index}"),
+                delivered.Select(publish => Encoding.UTF8.GetString(publish.Payload)));
+            Assert.Equal(0, routerA.PublishesDropped);
+            Assert.True(routerA.PublishesSent >= 50);
+        }
+        finally
+        {
+            await routerA.StopAsync();
+            await routerB.StopAsync();
+            http.Dispose();
+        }
     }
 }

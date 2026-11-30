@@ -65,4 +65,19 @@ public sealed class ClusterOptions
     /// <summary>Cap on filters advertised per heartbeat to bound message size.</summary>
     /// <remarks>订阅极多时会被截断，超出部分对端看不见，表现为跨节点漏投；调大意味着心跳报文更大。</remarks>
     public int MaxFiltersPerHeartbeat { get; set; } = 10_000;
+
+    /// <summary>Forward queue depth per peer before new publishes are dropped.</summary>
+    /// <remarks>
+    /// 每个对端一个有界队列，发布路径只入队不等待网络。队列满说明对端持续落后，
+    /// 丢弃并计入 <c>PublishesDropped</c>，而不是拖慢本地发布。
+    /// </remarks>
+    public int PublishQueueCapacity { get; set; } = 4096;
+
+    /// <summary>Maximum messages coalesced into one forwarded HTTP request.</summary>
+    /// <remarks>批量只在队列已有积压时形成，不会为了凑批而人为延迟。</remarks>
+    public int PublishBatchSize { get; set; } = 64;
+
+    /// <summary>Soft byte ceiling for one forwarded batch, measured before JSON encoding.</summary>
+    /// <remarks>base64 与 JSON 会放大体积，默认值需明显低于节点间请求的 4 MiB 上限。</remarks>
+    public int PublishBatchBytes { get; set; } = 1024 * 1024;
 }

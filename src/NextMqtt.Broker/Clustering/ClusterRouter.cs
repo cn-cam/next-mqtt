@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using NextMqtt.Broker.Diagnostics;
 using NextMqtt.Broker.Messaging;
@@ -48,6 +49,10 @@ public sealed class ClusterRouter : IClusterRouter
     private long _publishesSent;
     /// <summary>Publishes accepted from peers.</summary>
     private long _publishesReceived;
+    /// <summary>Forwarded copies dropped by a full queue or a failed batch.</summary>
+    private long _publishesDropped;
+    /// <summary>One bounded send queue and pump per peer URL.</summary>
+    private readonly ConcurrentDictionary<string, PeerQueue> _queues = new(StringComparer.Ordinal);
     /// <summary>Guards stop so the leave message is sent at most once.</summary>
     private int _stopped;
 
@@ -145,6 +150,26 @@ public sealed class ClusterRouter : IClusterRouter
             }
         }
 
+        foreach (var queue in _queues.Values)
+        {
+            queue.Stop();
+        }
+
+        foreach (var queue in _queues.Values)
+        {
+            try
+            {
+                await queue.Pump.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The pump logs its own failure.
+            }
+
+            queue.Dispose();
+        }
+
+        _queues.Clear();
         _lifetime.Dispose();
     }
 
@@ -177,11 +202,11 @@ public sealed class ClusterRouter : IClusterRouter
     /// <param name="publish">Publish already accepted locally.</param>
     /// <param name="messageId">Identifier shared by every copy of this message, used for duplicate suppression.</param>
     /// <param name="cancellationToken">Cancels the fan-out.</param>
-    public async ValueTask RouteAsync(PublishPacket publish, string messageId, CancellationToken cancellationToken = default)
+    public ValueTask RouteAsync(PublishPacket publish, string messageId, CancellationToken cancellationToken = default)
     {
         if (!Enabled || _self is null)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -222,7 +247,7 @@ public sealed class ClusterRouter : IClusterRouter
 
         if (normalTargets.Count == 0 && sharedTargets.Count == 0)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
         var message = new ClusterPublishMessage(
@@ -238,15 +263,67 @@ public sealed class ClusterRouter : IClusterRouter
             null,
             publish.Retain ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null);
 
-        var sends = normalTargets
-            .Select(member => SendPublishAsync(member, message, cancellationToken))
-            .Concat(sharedTargets.Select(target => SendPublishAsync(
-                target.Member,
-                message with { SharedGroup = target.Group },
-                cancellationToken)))
-            .ToList();
+        foreach (var member in normalTargets)
+        {
+            Enqueue(member, message);
+        }
 
-        await Task.WhenAll(sends).ConfigureAwait(false);
+        foreach (var target in sharedTargets)
+        {
+            Enqueue(target.Member, message with { SharedGroup = target.Group });
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Queues one forwarded copy without waiting for the peer.</summary>
+    /// <remarks>队列满时丢弃并计数，避免一个落后的节点拖慢本地发布。</remarks>
+    /// <param name="member">Peer that should receive the copy.</param>
+    /// <param name="message">Forwarded publish.</param>
+    private void Enqueue(Member member, ClusterPublishMessage message)
+    {
+        if (Volatile.Read(ref _stopped) != 0)
+        {
+            Interlocked.Increment(ref _publishesDropped);
+            return;
+        }
+
+        if (!_queues.TryGetValue(member.AdvertiseUrl, out var queue))
+        {
+            PeerQueue created;
+
+            try
+            {
+                created = new PeerQueue(this, member.AdvertiseUrl, _lifetime.Token);
+            }
+            catch (ObjectDisposedException)
+            {
+                Interlocked.Increment(ref _publishesDropped);
+                return;
+            }
+
+            if (_queues.TryAdd(member.AdvertiseUrl, created))
+            {
+                queue = created;
+            }
+            else
+            {
+                created.Stop();
+                _ = DrainAndDisposeAsync(created);
+
+                if (!_queues.TryGetValue(member.AdvertiseUrl, out queue))
+                {
+                    Interlocked.Increment(ref _publishesDropped);
+                    return;
+                }
+            }
+        }
+
+        if (!queue.TryEnqueue(message))
+        {
+            Interlocked.Increment(ref _publishesDropped);
+            _logger.LogDebug("Forward queue for {NodeId} is full; dropping a publish", member.NodeId);
+        }
     }
 
     /// <summary>Copies the membership table for gossip responses.</summary>
@@ -381,6 +458,33 @@ public sealed class ClusterRouter : IClusterRouter
         return true;
     }
 
+    /// <summary>Applies one forwarded batch in order and reports the outcome.</summary>
+    /// <remarks>逐条路由；单条重复或非法只计入 Skipped，不影响同批其他消息。</remarks>
+    /// <param name="messages">Messages in the order the sender queued them.</param>
+    /// <param name="cancellationToken">Cancels the batch.</param>
+    /// <returns>Counts of applied and skipped messages.</returns>
+    public async ValueTask<ClusterPublishBatchResponse> ProcessPublishBatchAsync(
+        IReadOnlyList<ClusterPublishMessage> messages,
+        CancellationToken cancellationToken = default)
+    {
+        var applied = 0;
+        var skipped = 0;
+
+        foreach (var message in messages)
+        {
+            if (await ProcessPublishAsync(message, cancellationToken).ConfigureAwait(false))
+            {
+                applied++;
+            }
+            else
+            {
+                skipped++;
+            }
+        }
+
+        return new ClusterPublishBatchResponse(applied, skipped);
+    }
+
     /// <summary>Shared groups with at least one local subscriber for this topic.</summary>
     /// <remarks>本地没有的组也要从远端成员收集，否则源节点根本不知道要转发。</remarks>
     /// <param name="topic">Topic being published.</param>
@@ -512,6 +616,10 @@ public sealed class ClusterRouter : IClusterRouter
     /// <summary>Messages accepted from peers since start.</summary>
     /// <remarks>包含普通消息与共享专用消息。</remarks>
     public long PublishesReceived => Interlocked.Read(ref _publishesReceived);
+
+    /// <summary>Forwarded copies dropped because a queue was full or a batch failed.</summary>
+    /// <remarks>对端持续落后或网络中断时增长；本地投递不受影响。</remarks>
+    public long PublishesDropped => Interlocked.Read(ref _publishesDropped);
 
     /// <summary>Runs one gossip round per interval and keeps going when a peer fails.</summary>
     private async Task HeartbeatLoopAsync(CancellationToken cancellationToken)
@@ -960,23 +1068,83 @@ public sealed class ClusterRouter : IClusterRouter
         }
     }
 
-    /// <summary>Forwards one publish to a peer and counts it only when the peer accepted it.</summary>
-    private async Task SendPublishAsync(Member member, ClusterPublishMessage message, CancellationToken cancellationToken)
+    /// <summary>Drains one peer queue and posts each batch in order.</summary>
+    /// <remarks>没有人为延迟：只在队列已有积压时合并，单条消息仍立即发送。</remarks>
+    /// <param name="queue">Peer queue to drain.</param>
+    /// <param name="cancellationToken">Stops the pump when the router shuts down.</param>
+    private async Task RunPeerQueueAsync(PeerQueue queue, CancellationToken cancellationToken)
     {
+        var reader = queue.Reader;
+        var maxMessages = Math.Clamp(_options.PublishBatchSize, 1, 4096);
+        var maxBytes = Math.Clamp(_options.PublishBatchBytes, 4096, 3 * 1024 * 1024);
+        var batch = new List<ClusterPublishMessage>(maxMessages);
+
         try
         {
-            await PostAsync<ClusterPublishMessage, object>(
-                member.AdvertiseUrl,
-                "/internal/cluster/publish",
-                message,
-                cancellationToken).ConfigureAwait(false);
+            while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                batch.Clear();
+                var bytes = 0;
 
-            Interlocked.Increment(ref _publishesSent);
+                while (batch.Count < maxMessages && bytes < maxBytes && reader.TryRead(out var message))
+                {
+                    batch.Add(message);
+                    bytes += message.Payload.Length + message.Topic.Length + 256;
+                }
+
+                if (batch.Count == 0)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await SendBatchAsync(queue.Url, batch, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Interlocked.Add(ref _publishesDropped, batch.Count);
+                    _logger.LogDebug(ex, "Forward batch to {Url} failed", queue.Url);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Router stopping.
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Failed to forward a publish to node {NodeId}", member.NodeId);
+            _logger.LogDebug(ex, "Forward queue for {Url} ended", queue.Url);
         }
+    }
+
+    /// <summary>Posts one batch and counts the messages the peer processed.</summary>
+    /// <remarks>整批失败时按条数计入丢弃；对端逐条去重，重复消息仍算已处理。</remarks>
+    /// <param name="url">Peer base URL.</param>
+    /// <param name="batch">Messages to send together.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    private async Task SendBatchAsync(
+        string url,
+        List<ClusterPublishMessage> batch,
+        CancellationToken cancellationToken)
+    {
+        var response = await PostAsync<List<ClusterPublishMessage>, ClusterPublishBatchResponse>(
+            url,
+            "/internal/cluster/publish/batch",
+            batch,
+            cancellationToken).ConfigureAwait(false);
+
+        if (response is null)
+        {
+            Interlocked.Add(ref _publishesDropped, batch.Count);
+            return;
+        }
+
+        Interlocked.Add(ref _publishesSent, response.Applied + response.Skipped);
     }
 
     /// <summary>Signs and posts one cluster request, returning default on any non-success status.</summary>
@@ -1101,6 +1269,12 @@ public sealed class ClusterRouter : IClusterRouter
                 nodeId,
                 previous.AdvertiseUrl,
                 advertiseUrl);
+
+            if (_queues.TryRemove(previous.AdvertiseUrl, out var stale))
+            {
+                stale.Stop();
+                _ = DrainAndDisposeAsync(stale);
+            }
         }
 
         _members[nodeId] = new Member(nodeId, advertiseUrl.TrimEnd('/'), now, normalizedFilters);
@@ -1122,6 +1296,13 @@ public sealed class ClusterRouter : IClusterRouter
             if (nodeId != _self.NodeId && member.LastSeen < cutoff)
             {
                 _members.TryRemove(nodeId, out _);
+
+                if (_queues.TryRemove(member.AdvertiseUrl, out var queue))
+                {
+                    queue.Stop();
+                    _ = DrainAndDisposeAsync(queue);
+                }
+
                 _logger.LogWarning("Cluster node {NodeId} timed out and was removed", nodeId);
                 removed = true;
             }
@@ -1263,5 +1444,74 @@ public sealed class ClusterRouter : IClusterRouter
 
             return age <= timeout * 2 ? "suspect" : "dead";
         }
+    }
+
+    /// <summary>Bounded outbound queue plus the pump that posts it in batches.</summary>
+    /// <remarks>每个对端一条队列；队列满时发布路径直接丢弃，不阻塞本地路由。</remarks>
+    private sealed class PeerQueue : IDisposable
+    {
+        /// <summary>Messages waiting to be forwarded.</summary>
+        private readonly Channel<ClusterPublishMessage> _channel;
+        /// <summary>Linked to the router lifetime so shutdown stops the pump.</summary>
+        private readonly CancellationTokenSource _cancellation;
+
+        /// <summary>Peer base URL; also the dictionary key.</summary>
+        public string Url { get; }
+
+        /// <summary>Reader consumed by the pump.</summary>
+        public ChannelReader<ClusterPublishMessage> Reader => _channel.Reader;
+
+        /// <summary>Background pump task, awaited on shutdown.</summary>
+        public Task Pump { get; }
+
+        /// <summary>Creates the queue and starts its pump.</summary>
+        /// <param name="owner">Router that sends the batches.</param>
+        /// <param name="url">Peer base URL.</param>
+        /// <param name="lifetime">Router lifetime token.</param>
+        public PeerQueue(ClusterRouter owner, string url, CancellationToken lifetime)
+        {
+            Url = url;
+            _cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+            _channel = Channel.CreateBounded<ClusterPublishMessage>(
+                new BoundedChannelOptions(Math.Clamp(owner._options.PublishQueueCapacity, 16, 1_000_000))
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                    FullMode = BoundedChannelFullMode.Wait,
+                });
+
+            Pump = Task.Run(() => owner.RunPeerQueueAsync(this, _cancellation.Token), CancellationToken.None);
+        }
+
+        /// <summary>Adds one message; false when the queue is full or completed.</summary>
+        /// <param name="message">Message to enqueue.</param>
+        public bool TryEnqueue(ClusterPublishMessage message) => _channel.Writer.TryWrite(message);
+
+        /// <summary>Stops accepting messages and ends the pump.</summary>
+        public void Stop()
+        {
+            _channel.Writer.TryComplete();
+            _cancellation.Cancel();
+        }
+
+        /// <summary>Disposes the linked cancellation source after the pump has exited.</summary>
+        public void Dispose() => _cancellation.Dispose();
+    }
+
+    /// <summary>Waits for a stopped queue pump and disposes it.</summary>
+    /// <remarks>用后即弃的队列（成员超时或改地址）不会留在字典里。</remarks>
+    /// <param name="queue">Queue that has already been stopped.</param>
+    private static async Task DrainAndDisposeAsync(PeerQueue queue)
+    {
+        try
+        {
+            await queue.Pump.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // The pump already logged its own failure.
+        }
+
+        queue.Dispose();
     }
 }
