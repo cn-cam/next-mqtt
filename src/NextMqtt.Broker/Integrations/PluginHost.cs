@@ -29,6 +29,13 @@ public sealed class PluginOptions
     /// <summary>Full type name of the authorizer plugin to use, when any.</summary>
     /// <remarks>同上；类型名区分大小写。</remarks>
     public string? Authorizer { get; set; }
+
+    /// <summary>Seconds allowed for one plugin Initialize or Dispose callback.</summary>
+    /// <remarks>
+    /// 超时视为该插件加载/卸载失败。同步回调无法强制中止，插件必须自己快速返回；
+    /// 0 表示不设超时（仅用于本机调试）。
+    /// </remarks>
+    public int LifecycleTimeoutSeconds { get; set; } = 10;
 }
 
 /// <summary>A plugin assembly that passed manifest validation.</summary>
@@ -58,6 +65,10 @@ public sealed class PluginHost : IDisposable
     private readonly List<LoadedPlugin> _plugins = [];
     /// <summary>Objects created from plugin assemblies, searched by contract type.</summary>
     private readonly List<object> _instances = [];
+    /// <summary>Logger for rejected plugins and lifecycle timeouts.</summary>
+    private readonly ILogger _logger;
+    /// <summary>Upper bound for one lifecycle callback; zero disables it.</summary>
+    private readonly TimeSpan _lifecycleTimeout;
 
     /// <summary>Assemblies whose types must stay identical to the host's.</summary>
     /// <remarks>契约程序集必须共享，否则插件实现的接口在宿主看来是另一个类型。</remarks>
@@ -67,9 +78,13 @@ public sealed class PluginHost : IDisposable
         typeof(Core.Protocol.MqttProtocolVersion).Assembly,
     ];
 
-    /// <summary>Creates an empty host, used when loading is disabled.</summary>
-    private PluginHost()
+    /// <summary>Creates an empty host bound to the current options.</summary>
+    /// <param name="options">Plugin settings, including the lifecycle timeout.</param>
+    /// <param name="logger">Logger for rejected plugins and timeouts.</param>
+    private PluginHost(PluginOptions options, ILogger logger)
     {
+        _logger = logger;
+        _lifecycleTimeout = TimeSpan.FromSeconds(Math.Max(0, options.LifecycleTimeoutSeconds));
     }
 
     /// <summary>Plugins that were loaded successfully.</summary>
@@ -80,14 +95,48 @@ public sealed class PluginHost : IDisposable
     /// <remarks>每个公开无参类型一个实例，按程序集顺序排列。</remarks>
     public IReadOnlyList<object> Instances => _instances;
 
-    /// <summary>Scans a directory and loads every valid plugin.</summary>
-    /// <remarks>单个插件失败只跳过它，其余继续加载。</remarks>
+    /// <summary>Scans a directory and loads every valid plugin, skipping failures.</summary>
+    /// <remarks>启动路径使用这个宽松版本：单个插件失败只跳过它，其余继续加载。</remarks>
     /// <param name="options">Directory and enable flag.</param>
     /// <param name="logger">Logger for rejected plugins.</param>
     /// <returns>Host with whatever loaded successfully.</returns>
     public static PluginHost Load(PluginOptions options, ILogger logger)
+        => LoadCore(options, logger, strict: false, out _) ?? new PluginHost(options, logger);
+
+    /// <summary>Loads every plugin, aborting and rolling back on the first failure.</summary>
+    /// <remarks>
+    /// 热加载使用严格版本：清单、契约版本、程序集或初始化任一失败，都释放本次已加载的
+    /// 上下文并返回 false，调用方可以继续使用旧宿主。
+    /// </remarks>
+    /// <param name="options">Directory and enable flag.</param>
+    /// <param name="logger">Logger for rejected plugins and timeouts.</param>
+    /// <param name="host">Loaded host on success, otherwise null.</param>
+    /// <param name="error">Failure reason, or null on success.</param>
+    /// <returns><c>true</c> when every discovered plugin loaded.</returns>
+    public static bool TryLoad(
+        PluginOptions options,
+        ILogger logger,
+        out PluginHost? host,
+        out string? error)
     {
-        var host = new PluginHost();
+        host = LoadCore(options, logger, strict: true, out error);
+        return host is not null;
+    }
+
+    /// <summary>Shared loader for the lenient and strict paths.</summary>
+    /// <remarks>严格模式下任何失败都会释放已加载的上下文并返回 null。</remarks>
+    /// <param name="options">Directory and enable flag.</param>
+    /// <param name="logger">Logger for rejected plugins.</param>
+    /// <param name="strict">Whether the first failure aborts the load.</param>
+    /// <param name="error">Failure reason when strict loading fails.</param>
+    private static PluginHost? LoadCore(
+        PluginOptions options,
+        ILogger logger,
+        bool strict,
+        out string? error)
+    {
+        error = null;
+        var host = new PluginHost(options, logger);
 
         if (!options.Enabled)
         {
@@ -98,77 +147,157 @@ public sealed class PluginHost : IDisposable
 
         if (!System.IO.Directory.Exists(directory))
         {
+            if (strict)
+            {
+                error = $"Plugin directory {directory} does not exist.";
+                host.Dispose();
+                return null;
+            }
+
             logger.LogWarning("Plugin directory {Directory} does not exist", directory);
             return host;
         }
 
-        foreach (var manifestPath in System.IO.Directory.EnumerateFiles(directory, "plugin.json", SearchOption.AllDirectories))
+        try
         {
-            var folder = Path.GetDirectoryName(manifestPath)!;
-
-            try
+            foreach (var manifestPath in System.IO.Directory.EnumerateFiles(
+                directory,
+                "plugin.json",
+                SearchOption.AllDirectories))
             {
-                var manifest = JsonSerializer.Deserialize<Manifest>(
-                    File.ReadAllText(manifestPath),
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-                if (manifest is null || string.IsNullOrWhiteSpace(manifest.EntryAssembly))
-                {
-                    logger.LogWarning("Ignoring {Manifest}: no entryAssembly", manifestPath);
-                    continue;
-                }
-
-                if (manifest.ContractVersion != ContractVersion)
-                {
-                    logger.LogWarning(
-                        "Ignoring plugin {Name}: contract version {Version} is not supported",
-                        manifest.Name,
-                        manifest.ContractVersion);
-                    continue;
-                }
-
-                var assemblyPath = Path.Combine(folder, manifest.EntryAssembly);
-
-                if (!File.Exists(assemblyPath))
-                {
-                    logger.LogWarning("Ignoring plugin {Name}: {Assembly} not found", manifest.Name, manifest.EntryAssembly);
-                    continue;
-                }
-
-                var context = new PluginLoadContext(assemblyPath, SharedAssemblies);
-                var assembly = context.LoadFromAssemblyPath(assemblyPath);
-                host._contexts.Add(context);
-                host._plugins.Add(new LoadedPlugin(
-                    manifest.Name ?? Path.GetFileNameWithoutExtension(assemblyPath),
-                    manifest.Version ?? "0.0.0",
-                    folder,
-                    assembly));
-
-                foreach (var instance in CreateInstances(assembly, logger))
-                {
-                    if (instance is IPluginLifecycle lifecycle)
-                    {
-                        try
-                        {
-                            lifecycle.Initialize(new PluginContext(folder, ContractVersion));
-                        }
-                        catch (Exception ex)
-                        {
-                            logger.LogWarning(ex, "Plugin {Name} failed to initialise; skipping it", manifest.Name);
-                            continue;
-                        }
-                    }
-
-                    host._instances.Add(instance);
-                }
+                host.LoadManifest(manifestPath, strict);
             }
-            catch (Exception ex) when (ex is IOException or JsonException or BadImageFormatException)
+
+            return host;
+        }
+        catch (PluginLoadException ex)
+        {
+            error = ex.Message;
+            host.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>Loads one manifest and its instances.</summary>
+    /// <remarks>宽松模式记录并跳过；严格模式抛出 <see cref="PluginLoadException"/>。</remarks>
+    /// <param name="manifestPath">Path to plugin.json.</param>
+    /// <param name="strict">Whether failures abort the load.</param>
+    private void LoadManifest(string manifestPath, bool strict)
+    {
+        var folder = Path.GetDirectoryName(manifestPath)!;
+
+        try
+        {
+            var manifest = JsonSerializer.Deserialize<Manifest>(
+                File.ReadAllText(manifestPath),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (manifest is null || string.IsNullOrWhiteSpace(manifest.EntryAssembly))
             {
-                logger.LogWarning(ex, "Failed to load plugin from {Manifest}", manifestPath);
+                Reject($"Ignoring {manifestPath}: no entryAssembly", null, strict);
+                return;
+            }
+
+            if (manifest.ContractVersion != ContractVersion)
+            {
+                Reject(
+                    $"Ignoring plugin {manifest.Name}: contract version {manifest.ContractVersion} is not supported",
+                    null,
+                    strict);
+                return;
+            }
+
+            var assemblyPath = Path.Combine(folder, manifest.EntryAssembly);
+
+            if (!File.Exists(assemblyPath))
+            {
+                Reject(
+                    $"Ignoring plugin {manifest.Name}: {manifest.EntryAssembly} not found",
+                    null,
+                    strict);
+                return;
+            }
+
+            var context = new PluginLoadContext(assemblyPath, SharedAssemblies);
+            var assembly = context.LoadFromAssemblyPath(assemblyPath);
+            var pluginName = manifest.Name ?? Path.GetFileNameWithoutExtension(assemblyPath);
+
+            _contexts.Add(context);
+            _plugins.Add(new LoadedPlugin(
+                pluginName,
+                manifest.Version ?? "0.0.0",
+                folder,
+                assembly));
+
+            foreach (var instance in CreateInstances(assembly, _logger))
+            {
+                if (instance is IPluginLifecycle lifecycle)
+                {
+                    try
+                    {
+                        RunLifecycle(
+                            () => lifecycle.Initialize(new PluginContext(folder, ContractVersion)),
+                            pluginName,
+                            "Initialize");
+                    }
+                    catch (Exception ex)
+                    {
+                        // A timed-out callback may still be running; the context is
+                        // unloaded by the caller, so the plugin cannot be used again.
+                        Reject(
+                            $"Plugin {pluginName} failed to initialise: {ex.Message}",
+                            ex,
+                            strict);
+                        continue;
+                    }
+                }
+
+                _instances.Add(instance);
             }
         }
+        catch (Exception ex) when (ex is IOException or JsonException or BadImageFormatException)
+        {
+            Reject($"Failed to load plugin from {manifestPath}: {ex.Message}", ex, strict);
+        }
+    }
 
-        return host;
+    /// <summary>Reports a plugin failure, or throws when strict loading is on.</summary>
+    /// <remarks>严格模式由调用方统一释放本次已加载的宿主。</remarks>
+    /// <param name="message">Failure description.</param>
+    /// <param name="exception">Underlying exception, when any.</param>
+    /// <param name="strict">Whether to abort the load.</param>
+    private void Reject(string message, Exception? exception, bool strict)
+    {
+        if (strict)
+        {
+            throw new PluginLoadException(message, exception);
+        }
+
+        _logger.LogWarning(exception, "{Message}", message);
+    }
+
+    /// <summary>Runs one lifecycle callback with the configured timeout.</summary>
+    /// <remarks>同步回调无法中止；超时后后台任务仍可能继续，插件必须自行返回。</remarks>
+    /// <param name="action">Callback to run.</param>
+    /// <param name="plugin">Plugin name, used in the error.</param>
+    /// <param name="phase">Initialize or Dispose.</param>
+    private void RunLifecycle(Action action, string plugin, string phase)
+    {
+        if (_lifecycleTimeout <= TimeSpan.Zero)
+        {
+            action();
+            return;
+        }
+
+        var task = Task.Run(action);
+
+        if (!task.Wait(_lifecycleTimeout))
+        {
+            throw new TimeoutException(
+                $"{plugin} {phase} exceeded {_lifecycleTimeout.TotalSeconds:0} s.");
+        }
+
+        task.GetAwaiter().GetResult();
     }
 
     /// <summary>Finds a loaded authenticator by full type name.</summary>
@@ -194,13 +323,15 @@ public sealed class PluginHost : IDisposable
         {
             if (instance is IPluginLifecycle lifecycle)
             {
+                var name = instance.GetType().FullName ?? instance.GetType().Name;
+
                 try
                 {
-                    lifecycle.Dispose();
+                    RunLifecycle(lifecycle.Dispose, name, "Dispose");
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // A failing plugin must not block the others from unloading.
+                    _logger.LogWarning(ex, "Plugin {Plugin} Dispose failed", name);
                 }
             }
         }
@@ -317,5 +448,18 @@ public sealed class PluginHost : IDisposable
             var path = _resolver?.ResolveAssemblyToPath(assemblyName);
             return path is null ? null : LoadFromAssemblyPath(path);
         }
+    }
+}
+
+/// <summary>Signals that a strict plugin load must abort.</summary>
+/// <remarks>只在 Broker 内部使用；宽松启动不会抛出它。</remarks>
+internal sealed class PluginLoadException : Exception
+{
+    /// <summary>Creates the exception with a message and optional inner error.</summary>
+    /// <param name="message">Failure description.</param>
+    /// <param name="inner">Underlying error, when any.</param>
+    public PluginLoadException(string message, Exception? inner = null)
+        : base(message, inner)
+    {
     }
 }

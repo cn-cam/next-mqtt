@@ -22,7 +22,9 @@ public sealed record PluginInfo(string Name, string Version, string Directory, s
 /// <param name="AuthenticatorLoaded">True when a plugin provides the authenticator.</param>
 /// <param name="AuthorizerLoaded">True when a plugin provides the authorizer.</param>
 /// <param name="Instances">Objects created from plugin assemblies.</param>
-/// <param name="Reloads">How many times the host has been reloaded.</param>
+/// <param name="Reloads">How many times the host has been reloaded successfully.</param>
+/// <param name="FailedReloads">How many reload attempts were rejected and rolled back.</param>
+/// <param name="LastError">Reason the last reload was rejected, or null after a successful one.</param>
 /// <param name="Plugins">Successfully loaded plugins.</param>
 public sealed record PluginStatus(
     bool Enabled,
@@ -34,6 +36,8 @@ public sealed record PluginStatus(
     bool AuthorizerLoaded,
     int Instances,
     long Reloads,
+    long FailedReloads,
+    string? LastError,
     IReadOnlyList<PluginInfo> Plugins);
 
 /// <summary>Owns the plugin host and swaps it on reload.</summary>
@@ -76,6 +80,12 @@ public sealed class PluginRuntime : IDisposable
     /// <summary>Completed reload count.</summary>
     private long _reloads;
 
+    /// <summary>Rejected reload count.</summary>
+    private long _failedReloads;
+
+    /// <summary>Reason the last reload was rejected, cleared on success.</summary>
+    private string? _lastError;
+
     /// <summary>Loads the initial plugin set.</summary>
     /// <remarks>构造即加载；目录不存在时得到一个空宿主，不影响启动。</remarks>
     /// <param name="optionsProvider">Reads the current plugin settings; called on every reload.</param>
@@ -105,20 +115,41 @@ public sealed class PluginRuntime : IDisposable
         Apply(_host);
     }
 
-    /// <summary>Rescans the plugin directory and swaps the active hooks.</summary>
-    /// <remarks>失败不会回滚：新宿主加载失败时退回内置实现，Broker 继续服务。</remarks>
-    /// <returns>The state after reload.</returns>
+    /// <summary>Rescans the plugin directory and swaps the active hooks atomically.</summary>
+    /// <remarks>
+    /// 任一插件清单、契约版本、程序集或初始化失败时，新宿主被丢弃，旧宿主与认证/授权
+    /// 钩子保持不变；失败原因通过 <see cref="PluginStatus.LastError"/> 返回。
+    /// </remarks>
+    /// <returns>The state after the attempt.</returns>
     public PluginStatus Reload()
     {
         PluginHost? previous;
+        PluginHost? next;
         PluginOptions options;
 
         lock (_gate)
         {
             options = _optionsProvider();
             previous = _host;
-            _host = PluginHost.Load(options, _loggerFactory.CreateLogger<PluginHost>());
+
+            if (!PluginHost.TryLoad(
+                options,
+                _loggerFactory.CreateLogger<PluginHost>(),
+                out next,
+                out var error))
+            {
+                Interlocked.Increment(ref _failedReloads);
+                _lastError = error;
+                _logger.LogWarning(
+                    "Plugin reload rejected; keeping the previous host: {Error}",
+                    error);
+
+                return BuildStatus(_host, _options);
+            }
+
+            _host = next!;
             _options = options;
+            _lastError = null;
             Apply(_host);
             Interlocked.Increment(ref _reloads);
         }
@@ -138,16 +169,18 @@ public sealed class PluginRuntime : IDisposable
     /// <remarks>与重载互斥，读到的宿主与返回的计数属于同一时刻。</remarks>
     public PluginStatus Status()
     {
-        PluginHost host;
-        PluginOptions options;
-
         lock (_gate)
         {
-            host = _host;
-            options = _options;
+            return BuildStatus(_host, _options);
         }
+    }
 
-        return new PluginStatus(
+    /// <summary>Projects a host and its options into the API shape.</summary>
+    /// <remarks>调用方必须持有 <see cref="_gate"/>。</remarks>
+    /// <param name="host">Host to report.</param>
+    /// <param name="options">Options that produced it.</param>
+    private PluginStatus BuildStatus(PluginHost host, PluginOptions options)
+        => new(
             options.Enabled,
             options.Directory,
             PluginHost.ContractVersion,
@@ -157,6 +190,8 @@ public sealed class PluginRuntime : IDisposable
             host.FindAuthorizer(options.Authorizer) is not null,
             host.Instances.Count,
             Interlocked.Read(ref _reloads),
+            Interlocked.Read(ref _failedReloads),
+            _lastError,
             host.Plugins
                 .Select(plugin => new PluginInfo(
                     plugin.Name,
@@ -164,7 +199,6 @@ public sealed class PluginRuntime : IDisposable
                     plugin.Directory,
                     plugin.Assembly.GetName().Name))
                 .ToList());
-    }
 
     /// <summary>Releases the loaded plugin contexts.</summary>
     /// <remarks>由依赖注入在宿主关闭时调用；重复调用安全。</remarks>

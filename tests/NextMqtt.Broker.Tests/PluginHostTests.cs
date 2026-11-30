@@ -29,6 +29,15 @@ public sealed class TestLifecyclePlugin : NextMqtt.Broker.Integrations.IPluginLi
     public void Initialize(NextMqtt.Broker.Integrations.PluginContext context)
     {
         _directory = context.Directory;
+
+        // The timeout test creates this marker; staying silent afterwards keeps
+        // the orphaned callback from touching the test directory.
+        if (File.Exists(Path.Combine(context.Directory, "slow")))
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(5));
+            return;
+        }
+
         File.AppendAllText(Path.Combine(context.Directory, "lifecycle.log"), "init\n");
     }
 
@@ -128,6 +137,43 @@ public sealed class PluginHostTests : IDisposable
         var contents = File.ReadAllText(logPath);
         Assert.Contains("init", contents);
         Assert.Contains("dispose", contents);
+    }
+
+    [Fact]
+    public void Strict_load_rejects_an_unsupported_contract_version()
+    {
+        WriteManifest(PluginHost.ContractVersion + 1, "NextMqtt.Broker.Tests.dll");
+
+        Assert.False(PluginHost.TryLoad(
+            new PluginOptions { Enabled = true, Directory = _directory },
+            NullLogger.Instance,
+            out var host,
+            out var error));
+
+        Assert.Null(host);
+        Assert.Contains("contract", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Strict_load_rejects_a_slow_initializer()
+    {
+        WriteManifest(PluginHost.ContractVersion, "NextMqtt.Broker.Tests.dll");
+        File.Copy(
+            typeof(TestPluginAuthenticator).Assembly.Location,
+            Path.Combine(_directory, "NextMqtt.Broker.Tests.dll"),
+            overwrite: true);
+        File.WriteAllText(Path.Combine(_directory, "slow"), "1");
+
+        var options = new PluginOptions
+        {
+            Enabled = true,
+            Directory = _directory,
+            LifecycleTimeoutSeconds = 1,
+        };
+
+        Assert.False(PluginHost.TryLoad(options, NullLogger.Instance, out var host, out var error));
+        Assert.Null(host);
+        Assert.Contains("exceeded", error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

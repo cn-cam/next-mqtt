@@ -170,4 +170,86 @@ public sealed class PluginRuntimeTests
             }
         }
     }
+
+    [Fact]
+    public void Failed_reload_keeps_the_previous_host_and_hooks()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "nextmqtt-reload-fail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            File.Copy(
+                typeof(ReloadProbePlugin).Assembly.Location,
+                Path.Combine(directory, "NextMqtt.Server.Tests.dll"),
+                overwrite: true);
+
+            void WriteManifest(int contractVersion)
+                => File.WriteAllText(
+                    Path.Combine(directory, "plugin.json"),
+                    $$"""
+                    {
+                      "name": "reload",
+                      "version": "1.0.0",
+                      "contractVersion": {{contractVersion}},
+                      "entryAssembly": "NextMqtt.Server.Tests.dll"
+                    }
+                    """);
+
+            WriteManifest(PluginHost.ContractVersion);
+
+            var options = new PluginOptions
+            {
+                Enabled = true,
+                Directory = directory,
+                LifecycleTimeoutSeconds = 2,
+            };
+
+            var builtinAuthenticator = new ClientAuthenticator(
+                new AuthenticationOptions { AllowAnonymous = true });
+            var builtinAuthorizer = new TopicAuthorizer(
+                new AclOptions { DefaultPolicy = AclDefaultPolicy.Allow });
+            var authenticator = new SwitchableAuthenticator(builtinAuthenticator);
+            var authorizer = new SwitchableAuthorizer(builtinAuthorizer);
+
+            using var runtime = new PluginRuntime(
+                () => options,
+                NullLoggerFactory.Instance,
+                authenticator,
+                authorizer,
+                builtinAuthenticator,
+                builtinAuthorizer);
+
+            Assert.Single(runtime.Status().Plugins);
+            var generation = authenticator.Generation;
+
+            WriteManifest(PluginHost.ContractVersion + 1);
+            var rejected = runtime.Reload();
+
+            Assert.Equal(1, rejected.FailedReloads);
+            Assert.False(string.IsNullOrEmpty(rejected.LastError));
+            Assert.Single(rejected.Plugins);
+            Assert.Equal(generation, authenticator.Generation);
+
+            WriteManifest(PluginHost.ContractVersion);
+            var recovered = runtime.Reload();
+
+            Assert.Equal(1, recovered.FailedReloads);
+            Assert.Null(recovered.LastError);
+            Assert.Equal(1, recovered.Reloads);
+            Assert.Single(recovered.Plugins);
+            Assert.Equal(generation + 1, authenticator.Generation);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The load context may keep the assembly mapped on Windows.
+            }
+        }
+    }
 }
