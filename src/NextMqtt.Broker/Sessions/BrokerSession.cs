@@ -271,7 +271,7 @@ public sealed class BrokerSession : IDisposable
     {
         if (message.ExpiresAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
         {
-            _metrics.MessageDropped();
+            _metrics.MessageDropped(DropReason.Expired);
             return false;
         }
 
@@ -291,7 +291,7 @@ public sealed class BrokerSession : IDisposable
             {
                 if (!Persistent)
                 {
-                    _metrics.MessageDropped();
+                    _metrics.MessageDropped(DropReason.Policy);
                     return false;
                 }
 
@@ -321,7 +321,7 @@ public sealed class BrokerSession : IDisposable
         {
             if (!connection.TrySend(packet))
             {
-                _metrics.MessageDropped();
+                _metrics.MessageDropped(DropReason.Backpressure);
                 return false;
             }
 
@@ -372,7 +372,7 @@ public sealed class BrokerSession : IDisposable
         if (!connection.TrySendShared(frame))
         {
             frame.Release();
-            _metrics.MessageDropped();
+            _metrics.MessageDropped(DropReason.Backpressure);
             return true;
         }
 
@@ -438,7 +438,7 @@ public sealed class BrokerSession : IDisposable
 
             if (queued.Message.ExpiresAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
             {
-                _metrics.MessageDropped();
+                _metrics.MessageDropped(DropReason.Expired);
                 continue;
             }
 
@@ -760,7 +760,7 @@ public sealed class BrokerSession : IDisposable
         while (_queue.Count >= _options.MaxQueuedMessages)
         {
             _queue.Dequeue();
-            _metrics.MessageDropped();
+            _metrics.MessageDropped(DropReason.Backpressure);
         }
 
         _queue.Enqueue(new QueuedMessage(message, DateTimeOffset.UtcNow));

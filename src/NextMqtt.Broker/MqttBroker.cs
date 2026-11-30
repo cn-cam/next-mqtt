@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using NextMqtt.Broker.Clustering;
 using NextMqtt.Broker.Diagnostics;
@@ -661,10 +662,12 @@ public sealed class MqttBroker : IAsyncDisposable
         bool forwardToCluster = true,
         bool applyRetained = true)
     {
+        var started = Stopwatch.GetTimestamp();
+
         if (!MqttTopic.IsValidTopicName(publish.Topic, out _))
         {
             _logger.LogWarning("Dropping publish with invalid topic");
-            Metrics.MessageDropped();
+            Metrics.MessageDropped(DropReason.Policy);
             return;
         }
 
@@ -677,7 +680,7 @@ public sealed class MqttBroker : IAsyncDisposable
                 Retained.Remove(publish.Topic);
             }
 
-            Metrics.MessageDropped();
+            Metrics.MessageDropped(DropReason.Expired);
             return;
         }
 
@@ -691,7 +694,7 @@ public sealed class MqttBroker : IAsyncDisposable
 
         if (Rules?.ShouldDrop(publish.Topic) == true)
         {
-            Metrics.MessageDropped();
+            Metrics.MessageDropped(DropReason.Policy);
             return;
         }
 
@@ -705,7 +708,7 @@ public sealed class MqttBroker : IAsyncDisposable
                     "Dropping message: rewrite produced an invalid topic {Topic}: {Error}",
                     rewritten,
                     rewriteError);
-                Metrics.MessageDropped();
+                Metrics.MessageDropped(DropReason.Policy);
                 return;
             }
 
@@ -764,6 +767,8 @@ public sealed class MqttBroker : IAsyncDisposable
         {
             SubscriptionMatchPool.Return(matches);
         }
+
+        Metrics.ObserveDeliveryLatency(Stopwatch.GetElapsedTime(started));
 
         if (forwardToCluster && Cluster.Enabled)
         {
@@ -1883,6 +1888,7 @@ public sealed class MqttBroker : IAsyncDisposable
         try
         {
             await Cluster.ReplicateSessionAsync(replica, _lifetime.Token).ConfigureAwait(false);
+            Metrics.SessionReplicaPushed();
         }
         catch (OperationCanceledException)
         {

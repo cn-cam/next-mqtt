@@ -355,6 +355,7 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
         var effectiveConnect = WithClientId(connect, clientId);
 
         AuthenticationResult auth;
+        var authStarted = Stopwatch.GetTimestamp();
 
         if (connect.Properties.GetString(MqttPropertyId.AuthenticationMethod) is { Length: > 0 } method)
         {
@@ -384,6 +385,8 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
 
             auth = await _broker.AuthenticateAsync(authContext, cancellationToken).ConfigureAwait(false);
         }
+
+        _broker.Metrics.ObserveAuthenticationLatency(Stopwatch.GetElapsedTime(authStarted));
 
         if (!auth.Succeeded)
         {

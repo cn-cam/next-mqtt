@@ -2,6 +2,108 @@ using System.Collections.Concurrent;
 
 namespace NextMqtt.Broker.Diagnostics;
 
+/// <summary>Why a message or forwarded copy was discarded.</summary>
+/// <remarks>标签值是稳定的 Prometheus 契约，改名会影响面板与告警。</remarks>
+public enum DropReason
+{
+    /// <summary>Rejected by a rule, ACL, quota or missing subscriber.</summary>
+    Policy,
+    /// <summary>Bounded queue or channel was full.</summary>
+    Backpressure,
+    /// <summary>Message expiry elapsed before delivery.</summary>
+    Expired,
+    /// <summary>Rate limit or topic quota consumed the message.</summary>
+    RateLimit,
+    /// <summary>Cluster forwarding queue or batch failed.</summary>
+    Cluster,
+}
+
+/// <summary>Maps drop reasons to their metric label.</summary>
+/// <remarks>集中在一处，避免调用方各自拼字符串。</remarks>
+public static class DropReasons
+{
+    /// <summary>Returns the stable lowercase label for a reason.</summary>
+    /// <remarks>标签一旦发布就不要改，面板与告警按它聚合。</remarks>
+    /// <param name="reason">Reason to format.</param>
+    public static string Label(this DropReason reason) => reason switch
+    {
+        DropReason.Backpressure => "backpressure",
+        DropReason.Expired => "expired",
+        DropReason.RateLimit => "rate_limit",
+        DropReason.Cluster => "cluster",
+        _ => "policy",
+    };
+}
+
+/// <summary>Fixed-bucket latency histogram without a metrics SDK dependency.</summary>
+/// <remarks>桶边界是秒；Prometheus 渲染时再累加成 _bucket 序列。</remarks>
+public sealed class LatencyHistogram
+{
+    /// <summary>Upper bounds of the finite buckets, in seconds.</summary>
+    private static readonly double[] Bounds =
+    [
+        0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005,
+        0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0,
+    ];
+
+    /// <summary>Counts per finite bucket plus one overflow bucket.</summary>
+    private readonly long[] _buckets = new long[Bounds.Length + 1];
+    /// <summary>Total observations.</summary>
+    private long _count;
+    /// <summary>Sum of observations in ticks.</summary>
+    private long _sumTicks;
+
+    /// <summary>Records one observation.</summary>
+    /// <remarks>桶按秒划分，超过最大边界的样本落入 +Inf 桶。</remarks>
+    /// <param name="value">Observed duration.</param>
+    public void Observe(TimeSpan value)
+    {
+        var seconds = value.TotalSeconds;
+        var index = 0;
+
+        while (index < Bounds.Length && seconds > Bounds[index])
+        {
+            index++;
+        }
+
+        Interlocked.Increment(ref _buckets[index]);
+        Interlocked.Increment(ref _count);
+        Interlocked.Add(ref _sumTicks, value.Ticks);
+    }
+
+    /// <summary>Takes a consistent snapshot, with cumulative bucket counts.</summary>
+    /// <remarks>Prometheus 的 _bucket 是累计值，这里直接算好。</remarks>
+    public LatencySnapshot Snapshot()
+    {
+        var cumulative = new long[Bounds.Length + 1];
+        long running = 0;
+
+        for (var i = 0; i < _buckets.Length; i++)
+        {
+            running += Interlocked.Read(ref _buckets[i]);
+            cumulative[i] = running;
+        }
+
+        return new LatencySnapshot(
+            (double[])Bounds.Clone(),
+            cumulative,
+            Interlocked.Read(ref _count),
+            TimeSpan.FromTicks(Interlocked.Read(ref _sumTicks)).TotalSeconds);
+    }
+}
+
+/// <summary>Immutable latency histogram for the statistics and metrics endpoints.</summary>
+/// <remarks>累计计数已按桶累加，最后一项是 +Inf。</remarks>
+/// <param name="BoundsSeconds">Finite upper bounds, ascending.</param>
+/// <param name="Cumulative">Cumulative counts per bound plus the +Inf bucket.</param>
+/// <param name="Count">Total observations.</param>
+/// <param name="SumSeconds">Sum of all observations.</param>
+public sealed record LatencySnapshot(
+    double[] BoundsSeconds,
+    long[] Cumulative,
+    long Count,
+    double SumSeconds);
+
 /// <summary>Monotonic broker counters. Gauges are sampled from live state.</summary>
 /// <remarks>所有计数使用 <see cref="Interlocked"/> 累加，读取时保证可见性。</remarks>
 public sealed class BrokerMetrics
@@ -34,6 +136,18 @@ public sealed class BrokerMetrics
     private long _connectionsRateLimited;
     /// <summary>PUBLISH packets refused by a rate limit or topic quota.</summary>
     private long _publishesRateLimited;
+    /// <summary>Drops per reason, indexed by <see cref="DropReason"/>.</summary>
+    private readonly long[] _dropsByReason = new long[Enum.GetValues<DropReason>().Length];
+    /// <summary>Session transfers completed by claiming from a peer.</summary>
+    private long _sessionTakeovers;
+    /// <summary>Session transfers served by a replica instead of the owner.</summary>
+    private long _sessionReplicaRecoveries;
+    /// <summary>Replica copies pushed to peers.</summary>
+    private long _sessionReplicaPushes;
+    /// <summary>Time from accepting a publish to local delivery.</summary>
+    private readonly LatencyHistogram _deliveryLatency = new();
+    /// <summary>Time spent authenticating CONNECT credentials.</summary>
+    private readonly LatencyHistogram _authenticationLatency = new();
 
     /// <summary>Connections that completed CONNECT since start.</summary>
     /// <remarks>统计成功建连，被拒绝的不算。</remarks>
@@ -91,6 +205,30 @@ public sealed class BrokerMetrics
     /// <remarks>客户端配额与主题配额都记在这里。</remarks>
     public long PublishesRateLimited => Interlocked.Read(ref _publishesRateLimited);
 
+    /// <summary>Session transfers completed by claiming a session from a peer.</summary>
+    /// <remarks>只统计真正从对端拿到会话的接管，不含本地重连。</remarks>
+    public long SessionTakeovers => Interlocked.Read(ref _sessionTakeovers);
+
+    /// <summary>Session transfers served from a replica after the owner was gone.</summary>
+    /// <remarks>属主崩溃或不可达时用副本恢复的次数。</remarks>
+    public long SessionReplicaRecoveries => Interlocked.Read(ref _sessionReplicaRecoveries);
+
+    /// <summary>Replica copies pushed to peers since start.</summary>
+    /// <remarks>每次推送成功计一，用于判断复制是否在推进。</remarks>
+    public long SessionReplicaPushes => Interlocked.Read(ref _sessionReplicaPushes);
+
+    /// <summary>Current drop counts keyed by stable reason label.</summary>
+    /// <remarks>Prometheus 与统计接口共用同一套标签。</remarks>
+    public IReadOnlyDictionary<string, long> DroppedByReason => DropReasonSnapshot();
+
+    /// <summary>Time from accepting a publish to local delivery.</summary>
+    /// <remarks>只覆盖本地匹配与投递，不含跨节点转发。</remarks>
+    public LatencySnapshot DeliveryLatency => _deliveryLatency.Snapshot();
+
+    /// <summary>Time spent authenticating CONNECT credentials.</summary>
+    /// <remarks>增强认证与插件认证的耗时都算在内。</remarks>
+    public LatencySnapshot AuthenticationLatency => _authenticationLatency.Snapshot();
+
     /// <summary>Records an accepted connection.</summary>
     /// <remarks>在 CONNACK 发出之后调用，与关闭计数配对。</remarks>
     public void ConnectionOpened() => Interlocked.Increment(ref _connectionsOpened);
@@ -127,7 +265,49 @@ public sealed class BrokerMetrics
 
     /// <summary>Records a message dropped by policy or back-pressure.</summary>
     /// <remarks>这里指规则、过期与队列溢出，限流丢弃另计。</remarks>
-    public void MessageDropped() => Interlocked.Increment(ref _droppedMessages);
+    public void MessageDropped() => MessageDropped(DropReason.Policy);
+
+    /// <summary>Records one message dropped for a specific reason.</summary>
+    /// <remarks>总量与按原因计数一起增长，方便 Prometheus 按 reason 聚合。</remarks>
+    /// <param name="reason">Why the message was discarded.</param>
+    public void MessageDropped(DropReason reason) => MessageDropped(reason, 1);
+
+    /// <summary>Records several messages dropped for the same reason.</summary>
+    /// <remarks>集群批次失败时按条数累加，避免逐条调用。</remarks>
+    /// <param name="reason">Why the messages were discarded.</param>
+    /// <param name="count">Number of messages dropped.</param>
+    public void MessageDropped(DropReason reason, int count)
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+
+        Interlocked.Add(ref _droppedMessages, count);
+        Interlocked.Add(ref _dropsByReason[(int)reason], count);
+    }
+
+    /// <summary>Records a session transferred from another node after a claim.</summary>
+    /// <remarks>仅在接管成功返回后调用。</remarks>
+    public void SessionTakenOver() => Interlocked.Increment(ref _sessionTakeovers);
+
+    /// <summary>Records a session recovered from a replica because the owner was gone.</summary>
+    /// <remarks>与接管分开计数，便于区分故障恢复与正常迁移。</remarks>
+    public void SessionReplicaRecovered() => Interlocked.Increment(ref _sessionReplicaRecoveries);
+
+    /// <summary>Records one replica copy pushed to a peer.</summary>
+    /// <remarks>失败不计数，只统计成功送达对端的副本。</remarks>
+    public void SessionReplicaPushed() => Interlocked.Increment(ref _sessionReplicaPushes);
+
+    /// <summary>Records the time from accepting a publish to local delivery.</summary>
+    /// <remarks>按秒记录，桶边界见 <see cref="LatencyHistogram"/>。</remarks>
+    /// <param name="elapsed">Observed duration.</param>
+    public void ObserveDeliveryLatency(TimeSpan elapsed) => _deliveryLatency.Observe(elapsed);
+
+    /// <summary>Records the time spent authenticating one CONNECT.</summary>
+    /// <remarks>一次 CONNECT 只记录一次，失败也计入。</remarks>
+    /// <param name="elapsed">Observed duration.</param>
+    public void ObserveAuthenticationLatency(TimeSpan elapsed) => _authenticationLatency.Observe(elapsed);
 
     /// <summary>Records one QoS retransmission.</summary>
     /// <remarks>定时重发与重连补发都会调用。</remarks>
@@ -184,7 +364,27 @@ public sealed class BrokerMetrics
             subscriptions,
             retainedMessages,
             messagesPerSecond.ToArray(),
+            SessionTakeovers,
+            SessionReplicaRecoveries,
+            SessionReplicaPushes,
+            DropReasonSnapshot(),
+            _deliveryLatency.Snapshot(),
+            _authenticationLatency.Snapshot(),
             DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Copies the per-reason drop counters into a stable-label dictionary.</summary>
+    /// <remarks>没有发生的原因为 0，Prometheus 也能看到完整序列。</remarks>
+    private IReadOnlyDictionary<string, long> DropReasonSnapshot()
+    {
+        var result = new Dictionary<string, long>(StringComparer.Ordinal);
+
+        foreach (var reason in Enum.GetValues<DropReason>())
+        {
+            result[reason.Label()] = Interlocked.Read(ref _dropsByReason[(int)reason]);
+        }
+
+        return result;
     }
 }
 
@@ -198,7 +398,7 @@ public sealed class BrokerMetrics
 /// <param name="PublishesSent">PUBLISH packets delivered.</param>
 /// <param name="BytesReceived">Bytes read from clients.</param>
 /// <param name="BytesSent">Bytes written to clients.</param>
-/// <param name="DroppedMessages">Messages dropped by policy or back-pressure.</param>
+/// <param name="DroppedMessages">Messages and forwarded copies dropped.</param>
 /// <param name="Retransmissions">QoS retransmissions.</param>
 /// <param name="SubscriptionsCreated">Successful subscriptions.</param>
 /// <param name="SessionsExpired">Sessions removed after expiry.</param>
@@ -209,6 +409,12 @@ public sealed class BrokerMetrics
 /// <param name="Subscriptions">Subscription entries.</param>
 /// <param name="RetainedMessages">Retained messages stored.</param>
 /// <param name="MessagesPerSecond">Publish rate for the last 60 seconds.</param>
+/// <param name="SessionTakeovers">Sessions claimed from a peer after reconnect.</param>
+/// <param name="SessionReplicaRecoveries">Sessions restored from a replica after the owner was gone.</param>
+/// <param name="SessionReplicaPushes">Replica copies pushed to peers.</param>
+/// <param name="DroppedByReason">Drop counts keyed by stable reason label.</param>
+/// <param name="DeliveryLatency">Time from accepting a publish to local delivery.</param>
+/// <param name="AuthenticationLatency">Time spent authenticating CONNECT credentials.</param>
 /// <param name="CollectedAt">UTC timestamp of the snapshot.</param>
 public sealed record BrokerStats(
     long ConnectionsOpened,
@@ -230,6 +436,12 @@ public sealed record BrokerStats(
     int Subscriptions,
     int RetainedMessages,
     long[] MessagesPerSecond,
+    long SessionTakeovers,
+    long SessionReplicaRecoveries,
+    long SessionReplicaPushes,
+    IReadOnlyDictionary<string, long> DroppedByReason,
+    LatencySnapshot DeliveryLatency,
+    LatencySnapshot AuthenticationLatency,
     DateTimeOffset CollectedAt);
 
 /// <summary>One row of the clients table.</summary>

@@ -26,6 +26,7 @@ public static class ClusterJson
 /// <param name="AdvertiseUrl">URL peers should call back.</param>
 /// <param name="Timestamp">Unix seconds; must fall inside the skew window.</param>
 /// <param name="Filters">Local subscription filters the sender wants traffic for.</param>
+/// <param name="DataPort">TCP data-link port; zero falls back to HTTP forwarding.</param>
 public sealed record ClusterHeartbeatRequest(
     string NodeId,
     string AdvertiseUrl,
@@ -50,6 +51,7 @@ public sealed record ClusterHeartbeatResponse(
 /// <param name="Status">alive, suspect or dead.</param>
 /// <param name="LastSeenUnix">Last successful contact, Unix seconds.</param>
 /// <param name="Filters">Filters advertised by that member.</param>
+/// <param name="DataPort">TCP data-link port; zero means HTTP forwarding only.</param>
 public sealed record ClusterMemberDto(
     string NodeId,
     string AdvertiseUrl,

@@ -330,7 +330,7 @@ public sealed class ClusterRouter : IClusterRouter
     {
         if (Volatile.Read(ref _stopped) != 0)
         {
-            Interlocked.Increment(ref _publishesDropped);
+            RecordDrop(1);
             return;
         }
 
@@ -344,7 +344,7 @@ public sealed class ClusterRouter : IClusterRouter
             }
             catch (ObjectDisposedException)
             {
-                Interlocked.Increment(ref _publishesDropped);
+                RecordDrop(1);
                 return;
             }
 
@@ -359,7 +359,7 @@ public sealed class ClusterRouter : IClusterRouter
 
                 if (!_queues.TryGetValue(member.AdvertiseUrl, out queue))
                 {
-                    Interlocked.Increment(ref _publishesDropped);
+                    RecordDrop(1);
                     return;
                 }
             }
@@ -367,9 +367,18 @@ public sealed class ClusterRouter : IClusterRouter
 
         if (!queue.TryEnqueue(message))
         {
-            Interlocked.Increment(ref _publishesDropped);
+            RecordDrop(1);
             _logger.LogDebug("Forward queue for {NodeId} is full; dropping a publish", member.NodeId);
         }
+    }
+
+    /// <summary>Counts forwarded copies lost locally and exposes them as cluster drops.</summary>
+    /// <remarks>队列满、链路不可用和批次失败都算集群丢弃，Prometheus 按 reason=cluster 汇总。</remarks>
+    /// <param name="count">Number of forwarded copies dropped.</param>
+    private void RecordDrop(int count)
+    {
+        Interlocked.Add(ref _publishesDropped, count);
+        _broker?.Metrics.MessageDropped(DropReason.Cluster, count);
     }
 
     /// <summary>Copies the membership table for gossip responses.</summary>
@@ -928,6 +937,7 @@ public sealed class ClusterRouter : IClusterRouter
                     clientId,
                     peer.AdvertiseUrl);
 
+                _broker?.Metrics.SessionTakenOver();
                 return transfer;
             }
 
@@ -969,6 +979,7 @@ public sealed class ClusterRouter : IClusterRouter
                 clientId,
                 replica.OwnerNodeId);
 
+            _broker?.Metrics.SessionReplicaRecovered();
             return replica.Session;
         }
 
@@ -1287,7 +1298,7 @@ public sealed class ClusterRouter : IClusterRouter
                 }
                 catch (Exception ex)
                 {
-                    Interlocked.Add(ref _publishesDropped, batch.Count);
+                    RecordDrop(batch.Count);
                     _logger.LogDebug(ex, "Forward batch to {Url} failed", queue.Url);
                 }
             }
@@ -1305,6 +1316,7 @@ public sealed class ClusterRouter : IClusterRouter
     /// <summary>Posts one batch and counts the messages the peer processed.</summary>
     /// <remarks>整批失败时按条数计入丢弃；对端逐条去重，重复消息仍算已处理。</remarks>
     /// <param name="url">Peer base URL.</param>
+    /// <param name="dataPort">TCP data-link port; zero uses HTTP.</param>
     /// <param name="batch">Messages to send together.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     private async Task SendBatchAsync(
@@ -1320,7 +1332,7 @@ public sealed class ClusterRouter : IClusterRouter
 
             if (link is null)
             {
-                Interlocked.Add(ref _publishesDropped, batch.Count);
+                RecordDrop(batch.Count);
                 return;
             }
 
@@ -1338,7 +1350,7 @@ public sealed class ClusterRouter : IClusterRouter
             {
                 _links.TryRemove(key, out _);
                 link.Dispose();
-                Interlocked.Add(ref _publishesDropped, batch.Count);
+                RecordDrop(batch.Count);
                 _logger.LogDebug(ex, "Cluster data link to {Url} failed", url);
             }
 
@@ -1353,7 +1365,7 @@ public sealed class ClusterRouter : IClusterRouter
 
         if (response is null)
         {
-            Interlocked.Add(ref _publishesDropped, batch.Count);
+            RecordDrop(batch.Count);
             return;
         }
 

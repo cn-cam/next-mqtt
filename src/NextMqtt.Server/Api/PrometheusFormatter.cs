@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using NextMqtt.Broker.Diagnostics;
 
@@ -24,20 +25,73 @@ public static class PrometheusFormatter
         Counter(builder, "nextmqtt_publishes_sent_total", "PUBLISH packets delivered", stats.PublishesSent);
         Counter(builder, "nextmqtt_bytes_received_total", "MQTT bytes received", stats.BytesReceived);
         Counter(builder, "nextmqtt_bytes_sent_total", "MQTT bytes sent", stats.BytesSent);
-        Counter(builder, "nextmqtt_messages_dropped_total", "Messages dropped by policy or back-pressure", stats.DroppedMessages);
+        Counter(builder, "nextmqtt_messages_dropped_total", "Messages and forwarded copies dropped", stats.DroppedMessages);
+        CounterFamily(builder, "nextmqtt_drops_total", "Messages dropped, by reason", stats.DroppedByReason);
         Counter(builder, "nextmqtt_retransmissions_total", "QoS retransmissions", stats.Retransmissions);
         Counter(builder, "nextmqtt_subscriptions_created_total", "Successful subscriptions", stats.SubscriptionsCreated);
         Counter(builder, "nextmqtt_sessions_expired_total", "Sessions removed after expiry", stats.SessionsExpired);
+        Counter(builder, "nextmqtt_session_takeovers_total", "Sessions claimed from another node after reconnect", stats.SessionTakeovers);
+        Counter(builder, "nextmqtt_session_replica_recoveries_total", "Sessions restored from a replica after the owner was gone", stats.SessionReplicaRecoveries);
+        Counter(builder, "nextmqtt_session_replica_pushes_total", "Session replicas pushed to peers", stats.SessionReplicaPushes);
         Counter(builder, "nextmqtt_connections_rate_limited_total", "CONNECTs rejected by the connection rate limit", stats.ConnectionsRateLimited);
-        Counter(builder, "nextmqtt_publishes_rate_limited_total", "PUBLISH packets dropped by the per-client rate limit", stats.PublishesRateLimited);
+        Counter(builder, "nextmqtt_publishes_rate_limited_total", "PUBLISH packets dropped by a rate limit or topic quota", stats.PublishesRateLimited);
         Gauge(builder, "nextmqtt_clients_connected", "Clients currently connected", stats.ConnectedClients);
         Gauge(builder, "nextmqtt_sessions", "Sessions in the registry", stats.Sessions);
         Gauge(builder, "nextmqtt_subscriptions", "Active subscriptions", stats.Subscriptions);
         Gauge(builder, "nextmqtt_retained_messages", "Stored retained messages", stats.RetainedMessages);
         Gauge(builder, "nextmqtt_cluster_nodes", "Cluster members", clusterNodes);
         Gauge(builder, "nextmqtt_build_info", "Build information", 1, ("version", version));
+        Histogram(builder, "nextmqtt_delivery_latency_seconds", "Time from accepting a PUBLISH to local delivery", stats.DeliveryLatency);
+        Histogram(builder, "nextmqtt_authentication_latency_seconds", "Time spent authenticating one CONNECT", stats.AuthenticationLatency);
 
         return builder.ToString();
+    }
+
+    /// <summary>Writes one counter family with a single HELP/TYPE header.</summary>
+    /// <remarks>同一指标名只写一次 HELP，随后每个标签一组样本。</remarks>
+    /// <param name="builder">Target buffer.</param>
+    /// <param name="name">Metric name.</param>
+    /// <param name="help">Single-line description.</param>
+    /// <param name="samples">Label value and count pairs.</param>
+    private static void CounterFamily(
+        StringBuilder builder,
+        string name,
+        string help,
+        IEnumerable<KeyValuePair<string, long>> samples)
+    {
+        builder.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n');
+        builder.Append("# TYPE ").Append(name).Append(" counter\n");
+
+        foreach (var sample in samples)
+        {
+            builder.Append(name).Append("{reason=\"").Append(Escape(sample.Key)).Append("\"} ")
+                .Append(sample.Value).Append('\n');
+        }
+    }
+
+    /// <summary>Writes a cumulative histogram with finite buckets and +Inf.</summary>
+    /// <remarks>桶边界与累计计数由 <see cref="LatencyHistogram"/> 快照给出，这里只做格式化。</remarks>
+    /// <param name="builder">Target buffer.</param>
+    /// <param name="name">Metric name without a unit suffix.</param>
+    /// <param name="help">Single-line description.</param>
+    /// <param name="snapshot">Histogram snapshot to render.</param>
+    private static void Histogram(StringBuilder builder, string name, string help, LatencySnapshot snapshot)
+    {
+        builder.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n');
+        builder.Append("# TYPE ").Append(name).Append(" histogram\n");
+
+        for (var i = 0; i < snapshot.BoundsSeconds.Length; i++)
+        {
+            builder.Append(name).Append("_bucket{le=\"")
+                .Append(snapshot.BoundsSeconds[i].ToString("0.#####", CultureInfo.InvariantCulture))
+                .Append("\"} ").Append(snapshot.Cumulative[i]).Append('\n');
+        }
+
+        builder.Append(name).Append("_bucket{le=\"+Inf\"} ")
+            .Append(snapshot.Cumulative[^1]).Append('\n');
+        builder.Append(name).Append("_sum ")
+            .Append(snapshot.SumSeconds.ToString("0.######", CultureInfo.InvariantCulture)).Append('\n');
+        builder.Append(name).Append("_count ").Append(snapshot.Count).Append('\n');
     }
 
     /// <summary>Writes a counter with its HELP and TYPE lines.</summary>
