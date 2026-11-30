@@ -124,7 +124,9 @@ public sealed class NatsBridgeTests
             Payload = "x"u8.ToArray(),
         });
 
-        for (var attempt = 0; attempt < 100 && bridge.Forwarded == 0; attempt++)
+        // Wait for the server to record the frame: Forwarded is incremented after
+        // the write, before the fake server has parsed the line on CI.
+        for (var attempt = 0; attempt < 100 && server.Messages.Count == 0; attempt++)
         {
             await Task.Delay(50);
         }
