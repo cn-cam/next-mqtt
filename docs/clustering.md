@@ -192,6 +192,9 @@ clock-skew window. The timestamp and signature are sent in
 `X-NextMQTT-Timestamp` and `X-NextMQTT-Signature`.
 
 - The secret is never sent over the wire.
+- The data link on `Cluster:DataPort` authenticates peers with the same secret but
+  does not encrypt frames; keep it on a private network or tunnel it. Set
+  `DataPort` to 0 to fall back to signed HTTP batches.
 - Use HTTPS for `AdvertiseUrl` if node traffic crosses untrusted networks.
 - Restrict `/internal/cluster/*` at the ingress or with NetworkPolicy.
 - Rotate the secret by restarting nodes with the new value; rolling rotation is

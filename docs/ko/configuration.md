@@ -572,6 +572,7 @@ printf '%s' 'my-api-key' | sha256sum
     "PublishQueueCapacity": 4096,
     "PublishBatchSize": 64,
     "PublishBatchBytes": 1048576,
+    "DataPort": 8090,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -592,6 +593,11 @@ printf '%s' 'my-api-key' | sha256sum
 큐 길이를 제한하며, 가득 차면 로컬 발행을 늦추지 않고 복사본을 버리고 계수합니다. 큐는
 `PublishBatchSize`(기본 64) 또는 `PublishBatchBytes`(기본 1 MiB, JSON 인코딩 전) 단위로
 묶어 보내고, 이미 대기 중인 메시지만 합치므로 단일 발행은 즉시 나갑니다.
+
+전달 큐는 `DataPort`(기본 8090)의 지속 TCP 데이터 링크를 사용합니다. 연결하는 노드는
+노드 ID와 타임스탬프에 대한 HMAC-SHA256으로 `Secret`을 알고 있음을 증명하고, 그 뒤
+배치는 프레임으로 전송되며 배치별 응답을 기다리지 않습니다. 이 포트는 노드 간에만
+도달 가능하면 됩니다. `DataPort`를 0으로 두면 서명된 HTTP 배치 전달로 돌아갑니다.
 
 클러스터를 켜면 `AdvertiseUrl`은 피어에서 접근 가능해야 하고 `Secret`은 16자
 이상이어야 합니다. 자세한 내용은 [클러스터](/ko/clustering)를 참고하십시오.

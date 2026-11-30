@@ -575,6 +575,7 @@ printf '%s' 'my-api-key' | sha256sum
     "PublishQueueCapacity": 4096,
     "PublishBatchSize": 64,
     "PublishBatchBytes": 1048576,
+    "DataPort": 8090,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -596,6 +597,11 @@ printf '%s' 'my-api-key' | sha256sum
 キューは `PublishBatchSize`（既定 64）または `PublishBatchBytes`（既定 1 MiB、JSON
 エンコード前）ごとにまとめて送信し、すでにキューにあるメッセージだけを結合するため、
 単発の発行はそのまま即時送信されます。
+
+転送キューは `DataPort`（既定 8090）の持続 TCP データリンクを使います。接続側は
+ノード ID とタイムスタンプに対する HMAC-SHA256 で `Secret` を知っていることを示し、
+その後は批次をフレームで送り、批次ごとの応答は待ちません。このポートはノード間で
+到達可能であれば十分です。`DataPort` を 0 にすると署名付き HTTP の批次転送に戻ります。
 
 クラスタを有効にすると、`AdvertiseUrl` はピアから到達可能で、`Secret` は 16 文字
 以上である必要があります。詳しくは[クラスタ](/ja/clustering)を参照してください。

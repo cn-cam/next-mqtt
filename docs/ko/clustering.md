@@ -165,6 +165,9 @@ retained 값을 받습니다. retained 메시지 삭제(빈 페이로드)도 복
 타임스탬프와 서명은 `X-NextMQTT-Timestamp`와 `X-NextMQTT-Signature`로 전송됩니다.
 
 - 시크릿은 네트워크로 전송되지 않습니다.
+- `Cluster:DataPort`의 데이터 링크는 같은 시크릿으로 피어를 인증하지만 프레임을 암호화하지
+  않습니다. 사설 네트워크나 터널 안에서 사용하십시오. `DataPort`를 0으로 두면 서명된 HTTP
+  배치 전달로 돌아갑니다.
 - 노드 트래픽이 신뢰할 수 없는 네트워크를 지나면 `AdvertiseUrl`에 HTTPS를 쓰십시오.
 - ingress 또는 NetworkPolicy로 `/internal/cluster/*`를 제한하십시오.
 - 시크릿 교체는 새 값으로 노드를 재시작합니다. 단일 시크릿이라 롤링 교체는 아직

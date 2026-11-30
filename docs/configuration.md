@@ -589,6 +589,7 @@ printf '%s' 'my-api-key' | sha256sum
     "PublishQueueCapacity": 4096,
     "PublishBatchSize": 64,
     "PublishBatchBytes": 1048576,
+    "DataPort": 8090,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -612,6 +613,12 @@ is dropped and counted instead of slowing local publishing. The queue is drained
 in batches of up to `PublishBatchSize` messages (default 64) or
 `PublishBatchBytes` (default 1 MiB before JSON encoding), and only messages that
 are already queued are combined, so a lone publish still leaves immediately.
+
+The forward queue uses a persistent TCP data link on `DataPort` (default 8090).
+The connecting node proves knowledge of `Secret` with an HMAC-SHA256 handshake
+over its node id and a timestamp; after that, batches are framed and sent without
+a per-batch response. The port only needs to be reachable between nodes. Set
+`DataPort` to 0 to keep forwarding over signed HTTP batches instead.
 
 When clustering is enabled, `AdvertiseUrl` must be reachable from peers and
 `Secret` must be at least 16 characters. See [Clustering](/clustering).

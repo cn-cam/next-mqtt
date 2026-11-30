@@ -555,6 +555,7 @@ printf '%s' 'my-api-key' | sha256sum
     "PublishQueueCapacity": 4096,
     "PublishBatchSize": 64,
     "PublishBatchBytes": 1048576,
+    "DataPort": 8090,
     "SessionReplicaSeconds": 5,
     "SessionReplicaBatchSize": 200,
     "SessionReplicaCapacity": 20000
@@ -573,6 +574,10 @@ printf '%s' 'my-api-key' | sha256sum
 长度；队列满时丢弃副本并计数，而不是拖慢本地发布。队列按 `PublishBatchSize`（默认
 64）或 `PublishBatchBytes`（默认 1 MiB，JSON 编码前）合并发送，只合并已经排队的消息，
 单条发布仍会立即发出。
+
+转发队列通过 `DataPort`（默认 8090）上的持久 TCP 数据链路发送。连接方用集群密钥对
+节点 ID 与时间戳做 HMAC-SHA256 握手；之后批次按帧发送，不再逐批等待响应。该端口只需
+在节点之间可达。把 `DataPort` 设为 0 可退回签名 HTTP 批量转发。
 
 启用集群时 `AdvertiseUrl` 必须能被其他节点访问，`Secret` 至少 16 个字符。详见
 [集群](/zh/clustering)。

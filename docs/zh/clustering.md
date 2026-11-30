@@ -147,6 +147,8 @@ retain 发布复制到所有存活节点。任何节点上的新订阅者在 SUB
 `X-NextMQTT-Timestamp` 与 `X-NextMQTT-Signature` 中。
 
 - 密钥从不通过网络发送。
+- `Cluster:DataPort` 上的数据链路用同一密钥认证对端，但不加密帧；请放在私有网络或隧道中。
+  把 `DataPort` 设为 0 可退回签名 HTTP 批量转发。
 - 节点流量经过不可信网络时，`AdvertiseUrl` 应使用 HTTPS。
 - 在 ingress 或 NetworkPolicy 中限制 `/internal/cluster/*`。
 - 轮换密钥需要以新值重启节点；单一密钥暂不支持滚动轮换。

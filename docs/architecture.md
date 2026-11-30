@@ -233,8 +233,10 @@ Nodes form a mesh over signed HTTP:
   node. See [Clustering](/clustering#delivery-semantics).
 - Every peer has its own bounded forward queue. The publish path only enqueues;
   a pump drains the queue in batches of up to `PublishBatchSize`, so a slow peer
-  cannot block local publishing and a burst costs far fewer HTTP requests. A
-  full queue drops the copy and counts it.
+  cannot block local publishing and a burst costs far fewer requests. A full
+  queue drops the copy and counts it. Batches travel over a persistent TCP link
+  authenticated with the cluster secret (`Cluster:DataPort`); setting the port to
+  0 keeps the signed HTTP batch path.
 
 The internal API is protected with HMAC-SHA256 over a timestamp and the raw
 body, with a five-minute clock-skew window. The shared secret is required when

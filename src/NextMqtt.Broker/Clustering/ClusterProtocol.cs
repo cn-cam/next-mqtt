@@ -30,7 +30,8 @@ public sealed record ClusterHeartbeatRequest(
     string NodeId,
     string AdvertiseUrl,
     long Timestamp,
-    string[] Filters);
+    string[] Filters,
+    int DataPort = 0);
 
 /// <summary>Heartbeat answer carrying the receiver's membership view.</summary>
 /// <remarks>响应体同样签名，避免伪造成员表。</remarks>
@@ -54,7 +55,8 @@ public sealed record ClusterMemberDto(
     string AdvertiseUrl,
     string Status,
     long LastSeenUnix,
-    string[] Filters);
+    string[] Filters,
+    int DataPort = 0);
 
 /// <summary>Serializable form of one MQTT 5 property inside a forwarded publish.</summary>/// <remarks>属性种类决定用哪个字段，其余为 null。</remarks>
 /// <param name="Id">Property identifier.</param>

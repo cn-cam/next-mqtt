@@ -178,6 +178,14 @@ publish acknowledgements rose from ~2,000/s to ~25,000/s and QoS 0 cross-node
 delivery from ~2,700/s to ~17,900/s (1,000 messages per run, median of three).
 See [Benchmarks](/benchmarks).
 
+### 0.28.0 throughput improvements
+
+Forwarded batches now use a persistent TCP link authenticated with the cluster
+secret, so there is no per-batch HTTP response. On the three-node Compose stack,
+QoS 1 publish acknowledgements rose from ~25,000/s to ~38,500/s; cross-node
+delivery is unchanged within noise because the subscriber is the bottleneck. See
+[Benchmarks](/benchmarks).
+
 ## Session lifecycle
 
 - Persistent sessions live in memory and, when `Storage:Session:Mode` is `file`,

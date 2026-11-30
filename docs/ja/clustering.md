@@ -177,6 +177,9 @@ retained の publish は全生存ノードへ複製されます。どのノー�
 タイムスタンプと署名は `X-NextMQTT-Timestamp` と `X-NextMQTT-Signature` で送られます。
 
 - シークレットは決してネットワーク上に送られません。
+- `Cluster:DataPort` のデータリンクは同じシークレットでピアを認証しますが、フレームは
+  暗号化しません。プライベートネットワークかトンネル内で使ってください。`DataPort` を
+  0 にすると署名付き HTTP のバッチ転送に戻ります。
 - ノード間トラフィックが信頼できないネットワークを越える場合は `AdvertiseUrl` に
   HTTPS を使ってください。
 - ingress か NetworkPolicy で `/internal/cluster/*` を制限してください。

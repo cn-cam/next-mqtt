@@ -5,6 +5,34 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.28.0] - 2026-11-30
+
+### Added
+
+- A persistent TCP data link (`Cluster:DataPort`, default 8090) carries forwarded
+  publish batches between nodes. Connections perform an HMAC-SHA256 handshake over
+  the cluster secret; frames are length-prefixed and sent without a per-batch
+  response. Setting the port to 0 keeps the signed HTTP batch path.
+- Heartbeats advertise the data port, so peers connect to the port each node
+  actually listens on.
+
+### Changed
+
+- The node-to-node publish path no longer uses JSON over HTTP by default.
+- Kubernetes and Helm manifests expose port 8090 and allow it in the
+  NetworkPolicy.
+
+Three-node Compose cluster, 1,000 messages per run, median of three:
+
+| Scenario | 0.27.0 | 0.28.0 |
+| --- | --- | --- |
+| QoS 1 publish acknowledgement rate | 25,000 msg/s | 38,462 msg/s |
+| QoS 1 cross-node delivery | 14,286 msg/s | 13,514 msg/s |
+| QoS 0 cross-node delivery | 17,857 msg/s | 17,544 msg/s |
+
+Publish acknowledgements gain about 54%; cross-node delivery is unchanged within
+noise because the subscriber is the bottleneck.
+
 ## [0.27.0] - 2026-11-30
 
 ### Changed
@@ -757,7 +785,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.28.0
 [0.27.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.27.0
 [0.26.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.26.0
 [0.25.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.25.0

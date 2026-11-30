@@ -113,6 +113,26 @@ Every run delivered 1,000 / 1,000. A larger unpaced burst can still fill the
 receiver's per-session queue (`Broker:MaxQueuedMessages`), which is bounded by
 design.
 
+## 0.28.0 changes
+
+- Publish batches now travel over a persistent TCP data link, framed and sent
+  without a per-batch HTTP response.
+- The link is authenticated with an HMAC handshake over the cluster secret;
+  `Cluster:DataPort` defaults to 8090, and 0 keeps the signed HTTP batch path.
+
+## 0.28.0 results
+
+Three-node Compose cluster, 1,000 messages per run, median of three:
+
+| Scenario | 0.27.0 | 0.28.0 |
+| --- | --- | --- |
+| QoS 1 publish acknowledgement rate | 25,000 msg/s | 38,462 msg/s |
+| QoS 1 cross-node delivery | 14,286 msg/s | 13,514 msg/s |
+| QoS 0 cross-node delivery | 17,857 msg/s | 17,544 msg/s |
+
+Publish acknowledgements gain about 54%; cross-node delivery is unchanged within
+noise because the single Node subscriber is the bottleneck.
+
 ## Cluster smoke test
 
 The three-node Compose stack (`deploy/compose`) runs the same image and is
