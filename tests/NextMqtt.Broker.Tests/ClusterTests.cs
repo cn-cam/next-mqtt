@@ -835,6 +835,10 @@ public class ClusterTests
                 newConnection);
 
             Assert.True(attach.SessionPresent);
+
+            // No fencing on a partition: the old owner keeps its copy until the
+            // session expires, so a healed partition can briefly hold two copies.
+            Assert.NotNull(brokerA.Sessions.Get("crashed"));
         }
         finally
         {

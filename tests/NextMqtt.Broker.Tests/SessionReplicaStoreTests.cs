@@ -87,6 +87,50 @@ public sealed class SessionReplicaStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Replica_choice_is_stable_when_restarts_arrive_in_any_order()
+    {
+        var first = TestBroker.Create();
+        var second = TestBroker.Create();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        var a = ReplicaAt("s", "node-a", 5, now);
+        var b = ReplicaAt("s", "node-b", 5, now);
+        var c = ReplicaAt("s", "node-c", 4, now);
+
+        try
+        {
+            // Both nodes restore the same three replicas but in different orders,
+            // as after a full-cluster restart.
+            foreach (var replica in new[] { a, b, c })
+            {
+                first.StoreSessionReplica(replica);
+            }
+
+            foreach (var replica in new[] { c, b, a })
+            {
+                second.StoreSessionReplica(replica);
+            }
+
+            Assert.Equal("node-b", first.GetSessionReplica("s")!.OwnerNodeId);
+            Assert.Equal("node-b", second.GetSessionReplica("s")!.OwnerNodeId);
+
+            // A later push wins even when its version counter restarted at one.
+            var newer = ReplicaAt("s", "node-a", 1, now + 1);
+            first.StoreSessionReplica(newer);
+
+            var chosen = first.GetSessionReplica("s");
+            Assert.NotNull(chosen);
+            Assert.Equal("node-a", chosen.OwnerNodeId);
+            Assert.Equal(1, chosen.Version);
+        }
+        finally
+        {
+            await first.DisposeAsync();
+            await second.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public void Snapshot_round_trips()
     {
         var store = new FileSessionReplicaStore(PathFor("replicas.json"));

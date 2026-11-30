@@ -128,6 +128,48 @@ public sealed class SessionSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task Inbound_qos2_publish_survives_a_restart_and_completes_once()
+    {
+        var store = new FileSessionSnapshotStore(SnapshotPath);
+        var broker = TestBroker.Create(sessionStore: store);
+
+        var (_, session, connection) = await TestBroker.ConnectAsync(
+            "q2-durable",
+            sessionExpiry: 300,
+            broker: broker);
+
+        var publish = new PublishPacket
+        {
+            Topic = "q2/in",
+            Payload = "payload"u8.ToArray(),
+            QoS = MqttQoS.ExactlyOnce,
+            PacketId = 42,
+        };
+
+        Assert.True(session.RegisterInboundQos2(42, publish));
+
+        await broker.OnConnectionClosedAsync(session, connection, disconnect: null, graceful: true);
+        await broker.DisposeAsync();
+
+        var restoredBroker = TestBroker.Create(sessionStore: new FileSessionSnapshotStore(SnapshotPath));
+
+        try
+        {
+            var restored = restoredBroker.Sessions.Get("q2-durable");
+            Assert.NotNull(restored);
+            Assert.True(restored.HasInboundQos2(42));
+            Assert.True(restored.TryCompleteInboundQos2(42, out var restoredPublish));
+            Assert.NotNull(restoredPublish);
+            Assert.Equal("q2/in", restoredPublish.Topic);
+            Assert.False(restored.TryCompleteInboundQos2(42, out _));
+        }
+        finally
+        {
+            await restoredBroker.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Expired_sessions_are_not_restored()
     {
         var store = new FileSessionSnapshotStore(SnapshotPath);
