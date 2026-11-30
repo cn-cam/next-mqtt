@@ -12,6 +12,13 @@ public sealed class BrokerOptions
     /// <remarks>超过直接断开并回 0x95；调大会放大单连接内存占用，因为整包要读完才能解析。</remarks>
     public int MaxPacketSize { get; set; } = 1024 * 1024;
 
+    /// <summary>Maximum queued frames encoded into one socket write.</summary>
+    /// <remarks>
+    /// 写循环会尽量把已排队的帧合并成一次写和一次 flush；值越大系统调用越少，
+    /// 但单次写入的缓冲区也越大。1 表示逐帧发送。
+    /// </remarks>
+    public int OutboundBatchSize { get; set; } = 64;
+
     /// <summary>Maximum unacknowledged QoS 1/2 messages per session.</summary>
     /// <remarks>窗口满后新消息转离线队列而不是阻塞发送；设太小会让高延迟链路吞吐骤降。</remarks>
     public int MaxInflightMessages { get; set; } = 32;

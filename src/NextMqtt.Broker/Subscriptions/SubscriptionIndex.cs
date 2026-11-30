@@ -172,10 +172,15 @@ public sealed class SubscriptionIndex
     /// <summary>Finds subscriptions matching one topic, shared groups included.</summary>
     /// <remarks>普通订阅全部返回，共享组每组只挑一个成员。</remarks>
     /// <param name="topic">Concrete topic name.</param>
-    public List<SubscriptionMatch> Match(string topic)
+    public IReadOnlyList<SubscriptionMatch> Match(string topic)
     {
         lock (_gate)
         {
+            if (_normal.Count == 0 && _sharedGroups.Count == 0)
+            {
+                return Array.Empty<SubscriptionMatch>();
+            }
+
             var results = new List<SubscriptionMatch>();
 
             foreach (var subscription in _normal.Match(topic))
@@ -193,6 +198,28 @@ public sealed class SubscriptionIndex
             }
 
             return results;
+        }
+    }
+
+    /// <summary>True when this node hosts a member of a shared group for the topic.</summary>
+    /// <remarks>只遍历共享组，不复制整个订阅表；用于跨节点选择共享消费者。</remarks>
+    /// <param name="group">Shared group name.</param>
+    /// <param name="topic">Concrete topic name.</param>
+    public bool HasSharedMatch(string group, string topic)
+    {
+        lock (_gate)
+        {
+            foreach (var shared in _sharedGroups.Values)
+            {
+                if (shared.Count > 0
+                    && string.Equals(shared.Group, group, StringComparison.Ordinal)
+                    && shared.Members[0].Filter.Matches(topic))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

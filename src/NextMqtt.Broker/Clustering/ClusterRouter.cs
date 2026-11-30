@@ -422,10 +422,7 @@ public sealed class ClusterRouter : IClusterRouter
 
         if (_broker is not null
             && _self is not null
-            && _broker.Subscriptions.GetAll().Any(subscription =>
-                subscription.Filter.IsShared
-                && string.Equals(subscription.Filter.SharedGroup, group, StringComparison.Ordinal)
-                && subscription.Filter.Matches(topic)))
+            && _broker.Subscriptions.HasSharedMatch(group, topic))
         {
             candidates.Add(_self.NodeId);
         }

@@ -76,6 +76,26 @@ public class SubscriptionIndexTests
     }
 
     [Fact]
+    public void Has_shared_match_finds_group_member_for_topic()
+    {
+        var index = new SubscriptionIndex();
+        index.AddOrReplace(Sub("c1", "$share/work/jobs/#"));
+
+        Assert.True(index.HasSharedMatch("work", "jobs/1"));
+        Assert.False(index.HasSharedMatch("other", "jobs/1"));
+        Assert.False(index.HasSharedMatch("work", "other/1"));
+    }
+
+    [Fact]
+    public void Has_shared_match_ignores_normal_subscriptions()
+    {
+        var index = new SubscriptionIndex();
+        index.AddOrReplace(Sub("c1", "jobs/#"));
+
+        Assert.False(index.HasSharedMatch("work", "jobs/1"));
+    }
+
+    [Fact]
     public void Remove_all_cleans_shared_groups()
     {
         var index = new SubscriptionIndex();

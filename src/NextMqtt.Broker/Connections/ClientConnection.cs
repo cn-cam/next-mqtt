@@ -35,6 +35,12 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     private readonly MqttPacketReader _reader;
     /// <summary>Bounded queue between routing and the write loop; a full queue means a slow client.</summary>
     private readonly Channel<PendingFrame> _outbound;
+    /// <summary>Reused buffer for one batched socket write.</summary>
+    private ArrayBufferWriter<byte> _writeBuffer = new(256);
+    /// <summary>Maximum frames encoded into one write.</summary>
+    private readonly int _outboundBatchSize;
+    /// <summary>Soft byte ceiling for one batch, so a burst of large payloads does not pin a huge buffer.</summary>
+    private const int OutboundBatchBytes = 64 * 1024;
     /// <summary>Cancelled once during shutdown; stops both loops.</summary>
     private readonly CancellationTokenSource _lifetime = new();
     /// <summary>Peer address as reported by the transport, used for rate limits and logs.</summary>
@@ -113,6 +119,7 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
             });
 
         _maxTopicAlias = (ushort)Math.Min(broker.Options.MaxTopicAlias, ushort.MaxValue);
+        _outboundBatchSize = Math.Clamp(broker.Options.OutboundBatchSize, 1, 1024);
 
         var limits = broker.Options.RateLimits;
         _clusterSize = Math.Max(1, broker.ClusterSize);
@@ -986,16 +993,52 @@ public sealed class ClientConnection : IClientConnection, IRateScalable
     /// <summary>Serialises queued frames onto the stream and completes their senders.</summary>
     private async Task WriteLoopAsync(CancellationToken cancellationToken)
     {
+        var reader = _outbound.Reader;
+
         try
         {
-            await foreach (var frame in _outbound.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                var buffer = new ArrayBufferWriter<byte>(256);
-                MqttPacketWriter.Write(buffer, ApplyOutboundAlias(frame.Packet), _version);
-                await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+                _writeBuffer.ResetWrittenCount();
+                var encoded = 0;
+                List<TaskCompletionSource>? completions = null;
+
+                while (encoded < _outboundBatchSize
+                    && _writeBuffer.WrittenCount < OutboundBatchBytes
+                    && reader.TryRead(out var frame))
+                {
+                    MqttPacketWriter.Write(_writeBuffer, ApplyOutboundAlias(frame.Packet), _version);
+                    encoded++;
+
+                    if (frame.Completion is { } completion)
+                    {
+                        (completions ??= []).Add(completion);
+                    }
+                }
+
+                if (encoded == 0)
+                {
+                    continue;
+                }
+
+                await _stream.WriteAsync(_writeBuffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
                 await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                _broker.Metrics.AddBytesSent(buffer.WrittenCount);
-                frame.Completion?.TrySetResult();
+                _broker.Metrics.AddBytesSent(_writeBuffer.WrittenCount);
+
+                if (completions is not null)
+                {
+                    foreach (var completion in completions)
+                    {
+                        completion.TrySetResult();
+                    }
+                }
+
+                // A burst of large payloads must not pin a large buffer for the
+                // lifetime of the connection; start small again after the flush.
+                if (_writeBuffer.Capacity > OutboundBatchBytes * 4)
+                {
+                    _writeBuffer = new ArrayBufferWriter<byte>(256);
+                }
             }
         }
         catch (OperationCanceledException)

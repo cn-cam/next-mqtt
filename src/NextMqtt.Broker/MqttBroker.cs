@@ -198,6 +198,15 @@ public sealed class MqttBroker : IAsyncDisposable
     /// <summary>Version counter for replicas produced by this node.</summary>
     private long _replicaVersion;
 
+    /// <summary>Monotonic id used for cross-node message deduplication.</summary>
+    private long _messageSequence;
+
+    /// <summary>Random epoch so message ids do not repeat after a restart.</summary>
+    private readonly long _messageEpoch = Random.Shared.NextInt64();
+
+    /// <summary>Cached local node id used in message ids.</summary>
+    private string? _messageNodeId;
+
     /// <summary>Round-robin cursor over the session snapshot.</summary>
     private int _replicaCursor;
 
@@ -723,17 +732,44 @@ public sealed class MqttBroker : IAsyncDisposable
             Rabbit?.Publish(publish);
         }
 
-        var messageId = Guid.NewGuid().ToString("N");
+        var messageId = default(string);
         var matches = Subscriptions.Match(publish.Topic);
+
         if (matches.Count > 0)
         {
+            var hasShared = false;
+
+            foreach (var match in matches)
+            {
+                if (match.SharedGroup is not null)
+                {
+                    hasShared = true;
+                    break;
+                }
+            }
+
+            if (hasShared && Cluster.Enabled)
+            {
+                messageId = NextMessageId();
+            }
+
             DeliverMatches(publish, matches, sourceClientId, messageId);
         }
 
         if (forwardToCluster && Cluster.Enabled)
         {
+            messageId ??= NextMessageId();
             await Cluster.RouteAsync(publish, messageId, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Builds a cluster-wide message id without a GUID allocation.</summary>
+    /// <remarks>节点 ID + 启动随机数 + 单调序号，重启后不会与旧去重缓存碰撞。</remarks>
+    private string NextMessageId()
+    {
+        _messageNodeId ??= Cluster.GetSnapshot().NodeId;
+        var sequence = Interlocked.Increment(ref _messageSequence);
+        return $"{_messageNodeId}:{_messageEpoch:x}:{sequence:x}";
     }
 
     /// <summary>Entry point used by the cluster transport for remote publishes.</summary>
@@ -780,7 +816,7 @@ public sealed class MqttBroker : IAsyncDisposable
                 publish,
                 matches,
                 sourceClientId: null,
-                messageId: Guid.NewGuid().ToString("N"),
+                messageId: null,
                 checkSharedOwnership: false);
         }
 
@@ -796,12 +832,13 @@ public sealed class MqttBroker : IAsyncDisposable
     /// <param name="checkSharedOwnership">False when the message is already shared-scoped.</param>
     private void DeliverMatches(
         PublishPacket publish,
-        List<SubscriptionMatch> matches,
+        IReadOnlyList<SubscriptionMatch> matches,
         string? sourceClientId,
-        string messageId,
+        string? messageId,
         bool checkSharedOwnership = true)
     {
         var deliveries = new Dictionary<string, DeliveryAggregate>(StringComparer.Ordinal);
+        MqttProperties? baseProperties = null;
 
         foreach (var match in matches)
         {
@@ -810,7 +847,7 @@ public sealed class MqttBroker : IAsyncDisposable
             if (checkSharedOwnership
                 && match.SharedGroup is { } sharedGroup
                 && Cluster.Enabled
-                && !Cluster.OwnsSharedGroup(publish.Topic, sharedGroup, messageId))
+                && !Cluster.OwnsSharedGroup(publish.Topic, sharedGroup, messageId!))
             {
                 continue;
             }
@@ -838,7 +875,7 @@ public sealed class MqttBroker : IAsyncDisposable
 
             if (subscription.Identifier is { } identifier)
             {
-                aggregate.SubscriptionIdentifiers.Add(identifier);
+                aggregate.AddIdentifier(identifier);
             }
         }
 
@@ -850,7 +887,10 @@ public sealed class MqttBroker : IAsyncDisposable
                 continue;
             }
 
-            var message = BuildOutboundMessage(publish, aggregate);
+            var message = BuildOutboundMessage(
+                publish,
+                aggregate,
+                baseProperties ??= CopyOutboundProperties(publish.Properties));
             if (session.Deliver(message))
             {
                 DeliveryRate.Increment();
@@ -1895,23 +1935,26 @@ public sealed class MqttBroker : IAsyncDisposable
     }
 
     /// <summary>Builds one delivery per client: highest QoS, merged identifiers, absolute expiry.</summary>
-    private OutboundMessage BuildOutboundMessage(PublishPacket publish, DeliveryAggregate aggregate)
+    private OutboundMessage BuildOutboundMessage(
+        PublishPacket publish,
+        DeliveryAggregate aggregate,
+        MqttProperties baseProperties)
     {
-        var properties = new MqttProperties();
+        var properties = baseProperties;
 
-        foreach (var property in publish.Properties.Items)
+        if (aggregate.SubscriptionIdentifiers is { Count: > 0 } identifiers)
         {
-            if (property.Id == MqttPropertyId.TopicAlias)
+            properties = new MqttProperties();
+
+            foreach (var property in baseProperties.Items)
             {
-                continue;
+                properties.Add(property.Id, property.Value);
             }
 
-            properties.Add(property.Id, property.Value);
-        }
-
-        foreach (var identifier in aggregate.SubscriptionIdentifiers)
-        {
-            properties.AddVariableByteInteger(MqttPropertyId.SubscriptionIdentifier, identifier);
+            foreach (var identifier in identifiers)
+            {
+                properties.AddVariableByteInteger(MqttPropertyId.SubscriptionIdentifier, identifier);
+            }
         }
 
         DateTimeOffset? expiresAt = null;
@@ -1930,6 +1973,25 @@ public sealed class MqttBroker : IAsyncDisposable
             Properties = properties,
             ExpiresAt = expiresAt,
         };
+    }
+
+    /// <summary>Copies publish properties once, stripping an inbound topic alias.</summary>
+    /// <remarks>结果由本次发布的所有接收者共享，后续不得修改；需要订阅标识时再单独复制。</remarks>
+    private static MqttProperties CopyOutboundProperties(MqttProperties source)
+    {
+        var properties = new MqttProperties();
+
+        foreach (var property in source.Items)
+        {
+            if (property.Id == MqttPropertyId.TopicAlias)
+            {
+                continue;
+            }
+
+            properties.Add(property.Id, property.Value);
+        }
+
+        return properties;
     }
 
     /// <summary>Applies the 3.1.1 rule: clean start is non-persistent, otherwise expiry is unlimited.</summary>
@@ -1961,6 +2023,11 @@ public sealed class MqttBroker : IAsyncDisposable
         public bool RetainAsPublished { get; set; }
 
         /// <summary>Identifiers to echo on the delivery, de-duplicated.</summary>
-        public HashSet<int> SubscriptionIdentifiers { get; } = [];
+        /// <remarks>没有订阅标识时为 null，避免每个接收者分配一个 HashSet。</remarks>
+        public HashSet<int>? SubscriptionIdentifiers { get; private set; }
+
+        /// <summary>Adds a subscription identifier, allocating the set on first use.</summary>
+        /// <param name="identifier">Identifier from the matched subscription.</param>
+        public void AddIdentifier(int identifier) => (SubscriptionIdentifiers ??= []).Add(identifier);
     }
 }
