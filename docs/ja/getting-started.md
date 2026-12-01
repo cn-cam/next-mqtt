@@ -56,13 +56,15 @@ docker logs nextmqtt | grep "bootstrap password"
 ```bash
 cp .env.example .env
 # .env を編集してから：
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 3 ノードクラスタ：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 | ノード | MQTT | ダッシュボード |

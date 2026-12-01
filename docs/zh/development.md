@@ -156,7 +156,7 @@ dotnet run --project src/NextMqtt.Cli -- pub --topic test/hello --message hi --q
 集群：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d --build
+docker compose -f deploy/compose/docker-compose.cluster.yml -f deploy/compose/docker-compose.build.yml up -d --build
 # 等待 healthy，然后对 1883 与 1884 运行两条 CLI 命令
 ```
 

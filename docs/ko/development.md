@@ -160,7 +160,7 @@ dotnet run --project src/NextMqtt.Cli -- pub --topic test/hello --message hi --q
 클러스터:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d --build
+docker compose -f deploy/compose/docker-compose.cluster.yml -f deploy/compose/docker-compose.build.yml up -d --build
 # healthy를 기다린 뒤 포트 1883과 1884로 두 CLI 명령 실행
 ```
 

@@ -56,13 +56,15 @@ docker logs nextmqtt | grep "bootstrap password"
 ```bash
 cp .env.example .env
 # .env를 편집한 뒤:
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 3노드 클러스터:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 | 노드 | MQTT | 대시보드 |

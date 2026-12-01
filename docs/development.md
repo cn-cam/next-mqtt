@@ -166,7 +166,8 @@ dotnet run --project src/NextMqtt.Cli -- pub --topic test/hello --message hi --q
 Cluster:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d --build
+docker compose -f deploy/compose/docker-compose.cluster.yml \
+               -f deploy/compose/docker-compose.build.yml up -d --build
 # wait for healthy, then run the two CLI commands against ports 1883 and 1884
 ```
 

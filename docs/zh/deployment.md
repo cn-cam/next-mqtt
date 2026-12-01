@@ -8,6 +8,15 @@ NextMQTT 提供多架构容器镜像、Kustomize 清单与 Helm Chart。同一�
 请先启用保留日志、会话快照与副本文件存储。inflight QoS 握手始终由客户端重传。
 :::
 
+## 选择部署形态
+
+| 形态 | Docker Compose | Kubernetes | 说明 |
+| --- | --- | --- | --- |
+| 单节点 | 仓库根目录 `docker-compose.yml` | Helm：`replicaCount=1`、`cluster.enabled=false`、`autoscaling.enabled=false`、`podDisruptionBudget.enabled=false` | 最简单；无故障切换 |
+| 三节点集群 | `deploy/compose/docker-compose.cluster.yml` | Kustomize 或 Helm `replicaCount=3` | 会话副本与跨节点路由 |
+
+Kafka 与 RabbitMQ 在两种形态下都可选，也可同时使用。环境变量与 Helm 值见[集成](#集成)。
+
 ## 容器镜像
 
 ```bash
@@ -17,7 +26,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 标签：
 
 - `latest`：`main` 分支最新稳定构建
-- `0.34.1` / `0.33`：发布标签
+- `0.35.0` / `0.34`：发布标签
 - `sha-<commit>`：不可变提交构建
 
 平台：`linux/amd64`、`linux/arm64`。
@@ -60,15 +69,22 @@ docker run -d --name nextmqtt \
 ```bash
 cp .env.example .env
 # 修改管理密码与令牌密钥
-docker compose up -d
+docker compose up -d --no-build
 ```
+
+Compose 文件不再包含 `build:` 段；`--no-build` 确保只使用已拉取的镜像。`NEXTMQTT_VERSION`
+应设为 `latest` 或你实际拉取的标签。
 
 ### 三节点集群
 
 ```bash
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# 修改密码、令牌密钥与 NEXTMQTT_CLUSTER_SECRET
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
+
+`NEXTMQTT_CLUSTER_SECRET` 必须在所有节点上一致，且至少 16 个字符。
 
 集群 Compose 把控制台发布在 **8080–8082**，HTTPS 发布在 **8086–8088**（容器内仍是
 8084）。node-a 使用 `https://<证书域名>:8086/`；8084 只在容器网络内可达。完整宿主
@@ -156,9 +172,6 @@ helm install nextmqtt deploy/helm/next-mqtt \
   --set ingress.host=mqtt.example.com
 ```
 
-未设置 `existingSecret` 时，Chart 会创建包含 `admin-password`、`token-secret`、
-`cluster-secret` 三个键的 Secret。
-
 常用覆盖项：
 
 | 值 | 默认 | 说明 |
@@ -174,15 +187,121 @@ helm install nextmqtt deploy/helm/next-mqtt \
 | `podDisruptionBudget.enabled` | `true` | 保持 2 个节点可用 |
 | `existingSecret` | `""` | 使用自建 Secret |
 
+未设置 `existingSecret` 时，Chart 会创建包含 `admin-password`、`token-secret`、
+`cluster-secret` 三个键的 Secret。启用 RabbitMQ 时还需要 `rabbitmq-password` 键。
+
+单节点 Kubernetes 使用同一个 Chart，但关闭集群扩缩容：
+
+```bash
+helm install nextmqtt deploy/helm/next-mqtt \
+  --namespace nextmqtt --create-namespace \
+  --set replicaCount=1 \
+  --set cluster.enabled=false \
+  --set autoscaling.enabled=false \
+  --set podDisruptionBudget.enabled=false \
+  --set admin.password='change-me-now' \
+  --set admin.tokenSecret="$(openssl rand -base64 32)"
+```
+
 ### 升级
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.34.1
+  --set image.tag=0.35.0
 ```
 
 挂载文件存储且副本足够新时，滚动重启会保留持久会话；否则内存中的会话会丢失。
 请逐个节点 drain，并确认客户端能重连。
+
+## 集成
+
+Kafka 与 RabbitMQ 是出站桥接，不替代 MQTT 投递，可以同时运行。只有最初接收发布的
+节点负责转发，因此集群不会重复发送。过滤、前缀与主题映射见[配置](/zh/configuration#集成)。
+
+### Compose
+
+单节点与三节点 Compose 使用同一组变量，写在 Compose 文件同目录的 `.env` 中。
+
+| 桥接 | 变量 | 默认 |
+| --- | --- | --- |
+| Kafka | `NEXTMQTT_KAFKA_ENABLED` | `false` |
+| Kafka | `NEXTMQTT_KAFKA_BOOTSTRAP` | `127.0.0.1:9092` |
+| Kafka | `NEXTMQTT_KAFKA_PREFIX` | `mqtt.` |
+| Kafka | `NEXTMQTT_KAFKA_FILTER` | `#` |
+| RabbitMQ | `NEXTMQTT_RABBIT_ENABLED` | `false` |
+| RabbitMQ | `NEXTMQTT_RABBIT_HOST` | `127.0.0.1` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PORT` | `5672` |
+| RabbitMQ | `NEXTMQTT_RABBIT_USER` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PASSWORD` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_EXCHANGE` | `nextmqtt` |
+| RabbitMQ | `NEXTMQTT_RABBIT_FILTER` | `#` |
+
+容器里的 `127.0.0.1` 指容器自身。宿主机上的 Kafka/RabbitMQ 用
+`host.docker.internal`；同一 Compose 项目内用服务名。
+
+### Helm
+
+| 值 | 默认 | 说明 |
+| --- | --- | --- |
+| `integrations.kafka.enabled` | `false` | 是否启用 Kafka 桥接 |
+| `integrations.kafka.bootstrapServers` | `""` | Kafka bootstrap 地址 |
+| `integrations.kafka.topicPrefix` | `mqtt.` | 主题前缀 |
+| `integrations.kafka.filter` | `#` | 转发的 MQTT 过滤器 |
+| `integrations.rabbitmq.enabled` | `false` | 是否启用 RabbitMQ 桥接 |
+| `integrations.rabbitmq.hostName` | `""` | RabbitMQ 主机 |
+| `integrations.rabbitmq.port` | `5672` | AMQP 端口 |
+| `integrations.rabbitmq.username` | `guest` | RabbitMQ 用户 |
+| `integrations.rabbitmq.password` | `guest` | 写入 Chart Secret |
+| `integrations.rabbitmq.exchange` | `nextmqtt` | 持久 topic exchange |
+| `integrations.rabbitmq.filter` | `#` | 转发的 MQTT 过滤器 |
+
+```bash
+# 仅 Kafka
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092
+
+# 仅 RabbitMQ
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+
+# 两者同时
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092 \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+```
+
+使用 `existingSecret` 时，在该 Secret 中加入 `rabbitmq-password`，不要把密码写在命令行。
+
+### Kustomize
+
+编辑 `deploy/kubernetes/configmap.yaml`：
+
+```yaml
+NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__KAFKA__BOOTSTRAPSERVERS: "kafka.default.svc:9092"
+NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__RABBIT__HOSTNAME: "rabbitmq.default.svc"
+```
+
+RabbitMQ 密码来自 `nextmqtt-secrets` 的 `rabbitmq-password` 键；StatefulSet 将其标记为
+可选，因此只启用 Kafka 时也能启动。
+
+### 组合
+
+| Kafka | RabbitMQ | 需要设置 |
+| --- | --- | --- |
+| 关闭 | 关闭 | 两个 `*_ENABLED` 都保持 `false` |
+| 开启 | 关闭 | 设置 Kafka bootstrap，RabbitMQ 保持关闭 |
+| 关闭 | 开启 | 设置 RabbitMQ 主机、用户与密码，Kafka 保持关闭 |
+| 开启 | 开启 | 两者都设置；过滤器分别判断 |
+
+桥接连接失败只记录警告，不会阻塞 MQTT 发布。
 
 ## 生产检查清单
 

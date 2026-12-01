@@ -11,6 +11,16 @@ store before a rollout that must keep state. Inflight QoS handshakes are always
 replayed by the client.
 :::
 
+## Choose a shape
+
+| Shape | Docker Compose | Kubernetes | Notes |
+| --- | --- | --- | --- |
+| Single node | `docker-compose.yml` at the repository root | Helm with `replicaCount=1`, `cluster.enabled=false`, `autoscaling.enabled=false`, `podDisruptionBudget.enabled=false` | Simplest; no failover |
+| Three-node cluster | `deploy/compose/docker-compose.cluster.yml` | Kustomize or Helm with `replicaCount=3` | Session replicas and cross-node routing |
+
+Kafka and RabbitMQ are optional on both shapes and can run at the same time.
+See [Integrations](#integrations) for the environment variables and Helm values.
+
 ## Container image
 
 ```bash
@@ -20,7 +30,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 Available tags:
 
 - `latest` — newest stable build from `main`
-- `0.34.1`, `0.33` — release tags
+- `0.35.0`, `0.34` — release tags
 - `sha-<commit>` — immutable commit builds
 
 Platforms: `linux/amd64`, `linux/arm64`.
@@ -63,16 +73,25 @@ The image includes a `HEALTHCHECK` against `/healthz`.
 ```bash
 cp .env.example .env
 # edit NEXTMQTT_ADMIN_PASSWORD and NEXTMQTT_ADMIN_TOKEN_SECRET
-docker compose up -d
+docker compose up -d --no-build
 docker compose logs -f nextmqtt
 ```
+
+The compose files contain no `build:` section; `--no-build` makes the published
+image the only source. Set `NEXTMQTT_VERSION` to `latest` or the exact tag you
+pulled.
 
 ### Three-node cluster
 
 ```bash
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# edit the password, token secret and NEXTMQTT_CLUSTER_SECRET
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
+
+`NEXTMQTT_CLUSTER_SECRET` must be identical on every node and at least 16
+characters.
 
 The cluster compose file publishes the dashboards on **8080–8082** and HTTPS on
 **8086–8088** (the container still listens on 8084). Open
@@ -87,7 +106,7 @@ entry point, add the dashboard override:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.cluster.yml \
-               -f deploy/compose/docker-compose.dashboard.yml up -d
+               -f deploy/compose/docker-compose.dashboard.yml up -d --no-build
 ```
 
 It terminates TLS once on port **8443** and forwards to node-a/b/c with
@@ -190,18 +209,130 @@ Common overrides:
 | `existingSecret` | `""` | Use your own secret with three keys |
 
 Helm creates a secret with keys `admin-password`, `token-secret` and
-`cluster-secret` unless `existingSecret` is set.
+`cluster-secret` unless `existingSecret` is set. When RabbitMQ is enabled, the
+same secret also needs a `rabbitmq-password` key.
+
+A single-node Kubernetes deployment uses the same chart but disables the
+cluster-specific scale-out:
+
+```bash
+helm install nextmqtt deploy/helm/next-mqtt \
+  --namespace nextmqtt --create-namespace \
+  --set replicaCount=1 \
+  --set cluster.enabled=false \
+  --set autoscaling.enabled=false \
+  --set podDisruptionBudget.enabled=false \
+  --set admin.password='change-me-now' \
+  --set admin.tokenSecret="$(openssl rand -base64 32)"
+```
 
 ### Upgrade
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.34.1
+  --set image.tag=0.35.0
 ```
 
 Rolling restarts keep persistent sessions when the file stores are mounted and
 shared replicas are fresh; without them, in-memory sessions are lost. Drain
 nodes one at a time and make sure clients reconnect.
+
+## Integrations
+
+Kafka and RabbitMQ are outbound bridges; they do not replace MQTT delivery and
+can run at the same time. Only the node that accepted the original publish
+forwards, so a cluster does not duplicate messages. See
+[Configuration](/configuration#integrations) for filters, prefixes and mapping
+rules.
+
+### Compose
+
+The same variables work for the single-node and three-node compose files. Put
+them in the `.env` next to the compose file.
+
+| Bridge | Variable | Default |
+| --- | --- | --- |
+| Kafka | `NEXTMQTT_KAFKA_ENABLED` | `false` |
+| Kafka | `NEXTMQTT_KAFKA_BOOTSTRAP` | `127.0.0.1:9092` |
+| Kafka | `NEXTMQTT_KAFKA_PREFIX` | `mqtt.` |
+| Kafka | `NEXTMQTT_KAFKA_FILTER` | `#` |
+| RabbitMQ | `NEXTMQTT_RABBIT_ENABLED` | `false` |
+| RabbitMQ | `NEXTMQTT_RABBIT_HOST` | `127.0.0.1` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PORT` | `5672` |
+| RabbitMQ | `NEXTMQTT_RABBIT_USER` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PASSWORD` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_EXCHANGE` | `nextmqtt` |
+| RabbitMQ | `NEXTMQTT_RABBIT_FILTER` | `#` |
+
+`127.0.0.1` inside a container is the container itself. Use
+`host.docker.internal` for a broker on the Docker host, or the service name when
+Kafka/RabbitMQ runs in the same compose project.
+
+### Helm
+
+| Value | Default | Description |
+| --- | --- | --- |
+| `integrations.kafka.enabled` | `false` | Turn on the Kafka bridge |
+| `integrations.kafka.bootstrapServers` | `""` | Kafka bootstrap servers |
+| `integrations.kafka.topicPrefix` | `mqtt.` | Topic prefix |
+| `integrations.kafka.filter` | `#` | MQTT filter to forward |
+| `integrations.rabbitmq.enabled` | `false` | Turn on the RabbitMQ bridge |
+| `integrations.rabbitmq.hostName` | `""` | RabbitMQ host |
+| `integrations.rabbitmq.port` | `5672` | AMQP port |
+| `integrations.rabbitmq.username` | `guest` | RabbitMQ user |
+| `integrations.rabbitmq.password` | `guest` | Stored in the chart Secret |
+| `integrations.rabbitmq.exchange` | `nextmqtt` | Durable topic exchange |
+| `integrations.rabbitmq.filter` | `#` | MQTT filter to forward |
+
+```bash
+# Kafka only
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092
+
+# RabbitMQ only
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+
+# Both
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092 \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+```
+
+With `existingSecret`, add `rabbitmq-password` to that secret instead of passing
+the password on the command line.
+
+### Kustomize
+
+Edit `deploy/kubernetes/configmap.yaml`:
+
+```yaml
+NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__KAFKA__BOOTSTRAPSERVERS: "kafka.default.svc:9092"
+NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__RABBIT__HOSTNAME: "rabbitmq.default.svc"
+```
+
+The RabbitMQ password comes from the `rabbitmq-password` key of
+`nextmqtt-secrets`; the StatefulSet marks it optional so the broker still starts
+when only Kafka is enabled.
+
+### Combinations
+
+| Kafka | RabbitMQ | What to set |
+| --- | --- | --- |
+| off | off | Keep both `*_ENABLED` values `false` |
+| on | off | Set Kafka bootstrap and leave RabbitMQ disabled |
+| off | on | Set RabbitMQ host, user and password and leave Kafka disabled |
+| on | on | Set both; filters are evaluated independently |
+
+A failed bridge connection logs a warning and never blocks MQTT publishing.
 
 ## Production checklist
 

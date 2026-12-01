@@ -133,6 +133,25 @@ jobs:
           version: v1.33.0
       - run: helm lint deploy/helm/next-mqtt
       - run: helm template nextmqtt deploy/helm/next-mqtt --namespace nextmqtt > /tmp/rendered.yaml
+      - name: Render integrations
+        run: |
+          helm template nextmqtt deploy/helm/next-mqtt --namespace nextmqtt \
+            --set integrations.kafka.enabled=true \
+            --set integrations.rabbitmq.enabled=true > /tmp/rendered-integrations.yaml
+          grep -q 'NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"' /tmp/rendered-integrations.yaml
+          grep -q 'NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"' /tmp/rendered-integrations.yaml
+          grep -q 'rabbitmq-password' /tmp/rendered-integrations.yaml
+      - name: Validate Compose files
+        run: |
+          docker compose -f docker-compose.yml config > /tmp/single.yaml
+          docker compose -f deploy/compose/docker-compose.cluster.yml config > /tmp/cluster.yaml
+          NEXTMQTT_KAFKA_ENABLED=true NEXTMQTT_RABBIT_ENABLED=true \
+            docker compose -f deploy/compose/docker-compose.cluster.yml config > /tmp/cluster-integrations.yaml
+          grep -q 'NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"' /tmp/cluster-integrations.yaml
+          grep -q 'NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"' /tmp/cluster-integrations.yaml
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config > /tmp/single-build.yaml
+          docker compose -f deploy/compose/docker-compose.cluster.yml \
+            -f deploy/compose/docker-compose.build.yml config > /tmp/cluster-build.yaml
       - run: kubectl kustomize deploy/kubernetes > /tmp/kustomized.yaml
       - name: Check rendered resources
         run: |

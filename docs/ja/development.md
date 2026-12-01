@@ -161,7 +161,7 @@ dotnet run --project src/NextMqtt.Cli -- pub --topic test/hello --message hi --q
 クラスタ：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d --build
+docker compose -f deploy/compose/docker-compose.cluster.yml -f deploy/compose/docker-compose.build.yml up -d --build
 # healthy を待ち、ポート 1883 と 1884 に対して 2 つの CLI コマンドを実行
 ```
 

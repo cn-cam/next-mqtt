@@ -97,6 +97,13 @@ spec:
                 secretKeyRef:
                   name: {{ include "nextmqtt.secretName" . }}
                   key: cluster-secret
+            {{- if .Values.integrations.rabbitmq.enabled }}
+            - name: NEXTMQTT_INTEGRATIONS__RABBIT__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nextmqtt.secretName" . }}
+                  key: rabbitmq-password
+            {{- end }}
             - name: NEXTMQTT_CLUSTER__NODEID
               value: $(POD_NAME)
             - name: NEXTMQTT_CLUSTER__ADVERTISEURL

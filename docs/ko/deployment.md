@@ -10,6 +10,16 @@ NextMQTT는 멀티 아키텍처 컨테이너 이미지, Kustomize 매니페스�
 핸드셰이크는 항상 클라이언트가 재전송합니다.
 :::
 
+## 배포 형태 선택
+
+| 형태 | Docker Compose | Kubernetes | 참고 |
+| --- | --- | --- | --- |
+| 단일 노드 | 저장소 루트의 `docker-compose.yml` | Helm: `replicaCount=1`, `cluster.enabled=false`, `autoscaling.enabled=false`, `podDisruptionBudget.enabled=false` | 가장 단순, 장애 조치 없음 |
+| 3노드 클러스터 | `deploy/compose/docker-compose.cluster.yml` | Kustomize 또는 Helm `replicaCount=3` | 세션 복제본과 노드 간 라우팅 |
+
+Kafka와 RabbitMQ는 두 형태 모두에서 선택 사항이며 동시에 사용할 수 있습니다.
+환경 변수와 Helm 값은 [연동](#연동)을 참고하십시오.
+
 ## 컨테이너 이미지
 
 ```bash
@@ -19,7 +29,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 사용 가능한 태그:
 
 - `latest` — `main`의 최신 안정 빌드
-- `0.34.1`, `0.33` — 릴리스 태그
+- `0.35.0`, `0.34` — 릴리스 태그
 - `sha-<commit>` — 변경되지 않는 커밋 빌드
 
 플랫폼: `linux/amd64`, `linux/arm64`.
@@ -62,16 +72,23 @@ docker run -d --name nextmqtt \
 ```bash
 cp .env.example .env
 # NEXTMQTT_ADMIN_PASSWORD와 NEXTMQTT_ADMIN_TOKEN_SECRET 편집
-docker compose up -d
+docker compose up -d --no-build
 docker compose logs -f nextmqtt
 ```
+
+Compose 파일에는 `build:`가 없습니다. `--no-build`는 이미 받은 이미지만 사용합니다.
+`NEXTMQTT_VERSION`은 `latest` 또는 실제로 받은 태그로 맞추십시오.
 
 ### 3노드 클러스터
 
 ```bash
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# 비밀번호, 토큰 시크릿, NEXTMQTT_CLUSTER_SECRET 편집
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
+
+`NEXTMQTT_CLUSTER_SECRET`은 모든 노드에서 같아야 하며 16자 이상이어야 합니다.
 
 클러스터용 Compose는 대시보드를 **8080–8082**, HTTPS를 **8086–8088**에 게시합니다
 (컨테이너 안에서는 8084 그대로). node-a는 `https://<인증서 이름>:8086/`으로
@@ -187,18 +204,125 @@ helm install nextmqtt deploy/helm/next-mqtt \
 | `existingSecret` | `""` | 세 키를 가진 자체 시크릿 사용 |
 
 `existingSecret`을 설정하지 않으면 Helm이 `admin-password`, `token-secret`,
-`cluster-secret` 키를 가진 시크릿을 만듭니다.
+`cluster-secret` 키를 가진 시크릿을 만듭니다. RabbitMQ를 켜면 `rabbitmq-password`
+키도 필요합니다.
+
+단일 노드 Kubernetes는 같은 차트를 쓰되 클러스터 확장 설정을 끕니다:
+
+```bash
+helm install nextmqtt deploy/helm/next-mqtt \
+  --namespace nextmqtt --create-namespace \
+  --set replicaCount=1 \
+  --set cluster.enabled=false \
+  --set autoscaling.enabled=false \
+  --set podDisruptionBudget.enabled=false \
+  --set admin.password='change-me-now' \
+  --set admin.tokenSecret="$(openssl rand -base64 32)"
+```
 
 ### 업그레이드
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.34.1
+  --set image.tag=0.35.0
 ```
 
 파일 저장소를 마운트하고 복제본이 최신이면 롤링 재시작 후에도 영속 세션이 남습니다.
 없으면 메모리 세션이 사라집니다. 노드를 하나씩 드레인하고 클라이언트가 재연결하는지
 확인하십시오.
+
+## 연동
+
+Kafka와 RabbitMQ는 아웃바운드 브리지이며 MQTT 전달을 대체하지 않습니다. 동시에 실행할
+수 있습니다. 원본 발행을 받은 노드만 전달하므로 클러스터에서 중복되지 않습니다.
+필터, 접두사, 토픽 매핑은 [설정](/ko/configuration#연동)을 참고하십시오.
+
+### Compose
+
+단일 노드와 3노드 Compose는 같은 변수를 사용하며, Compose 파일과 같은 디렉터리의
+`.env`에 넣습니다.
+
+| 브리지 | 변수 | 기본값 |
+| --- | --- | --- |
+| Kafka | `NEXTMQTT_KAFKA_ENABLED` | `false` |
+| Kafka | `NEXTMQTT_KAFKA_BOOTSTRAP` | `127.0.0.1:9092` |
+| Kafka | `NEXTMQTT_KAFKA_PREFIX` | `mqtt.` |
+| Kafka | `NEXTMQTT_KAFKA_FILTER` | `#` |
+| RabbitMQ | `NEXTMQTT_RABBIT_ENABLED` | `false` |
+| RabbitMQ | `NEXTMQTT_RABBIT_HOST` | `127.0.0.1` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PORT` | `5672` |
+| RabbitMQ | `NEXTMQTT_RABBIT_USER` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PASSWORD` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_EXCHANGE` | `nextmqtt` |
+| RabbitMQ | `NEXTMQTT_RABBIT_FILTER` | `#` |
+
+컨테이너 안의 `127.0.0.1`은 컨테이너 자신입니다. Docker 호스트의 브로커에는
+`host.docker.internal`, 같은 Compose 프로젝트 안에서는 서비스 이름을 사용하십시오.
+
+### Helm
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `integrations.kafka.enabled` | `false` | Kafka 브리지 활성화 |
+| `integrations.kafka.bootstrapServers` | `""` | Kafka bootstrap 서버 |
+| `integrations.kafka.topicPrefix` | `mqtt.` | 토픽 접두사 |
+| `integrations.kafka.filter` | `#` | 전달할 MQTT 필터 |
+| `integrations.rabbitmq.enabled` | `false` | RabbitMQ 브리지 활성화 |
+| `integrations.rabbitmq.hostName` | `""` | RabbitMQ 호스트 |
+| `integrations.rabbitmq.port` | `5672` | AMQP 포트 |
+| `integrations.rabbitmq.username` | `guest` | RabbitMQ 사용자 |
+| `integrations.rabbitmq.password` | `guest` | 차트 Secret에 저장 |
+| `integrations.rabbitmq.exchange` | `nextmqtt` | 내구성 topic exchange |
+| `integrations.rabbitmq.filter` | `#` | 전달할 MQTT 필터 |
+
+```bash
+# Kafka만
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092
+
+# RabbitMQ만
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+
+# 둘 다
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092 \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+```
+
+`existingSecret`을 쓰면 그 시크릿에 `rabbitmq-password`를 추가하고 명령줄에 비밀번호를
+쓰지 마십시오.
+
+### Kustomize
+
+`deploy/kubernetes/configmap.yaml`을 편집합니다:
+
+```yaml
+NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__KAFKA__BOOTSTRAPSERVERS: "kafka.default.svc:9092"
+NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__RABBIT__HOSTNAME: "rabbitmq.default.svc"
+```
+
+RabbitMQ 비밀번호는 `nextmqtt-secrets`의 `rabbitmq-password` 키에서 가져옵니다.
+StatefulSet에서 선택 키로 지정하므로 Kafka만 켜도 시작할 수 있습니다.
+
+### 조합
+
+| Kafka | RabbitMQ | 설정 |
+| --- | --- | --- |
+| 끔 | 끔 | 두 `*_ENABLED`를 `false`로 유지 |
+| 켬 | 끔 | Kafka bootstrap 설정, RabbitMQ는 끔 |
+| 끔 | 켬 | RabbitMQ 호스트, 사용자, 비밀번호 설정, Kafka는 끔 |
+| 켬 | 켬 | 둘 다 설정, 필터는 각각 평가 |
+
+브리지 연결이 실패하면 경고만 기록하고 MQTT 발행을 막지 않습니다.
 
 ## 운영 체크리스트
 

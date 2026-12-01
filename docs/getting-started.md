@@ -59,13 +59,16 @@ A single node:
 ```bash
 cp .env.example .env
 # edit .env, then:
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 A three-node cluster:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# edit the password, token secret and cluster secret
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 | Node | MQTT | Dashboard |

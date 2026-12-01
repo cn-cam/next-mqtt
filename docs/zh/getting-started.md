@@ -54,13 +54,15 @@ docker logs nextmqtt | grep "bootstrap password"
 ```bash
 cp .env.example .env
 # 修改 .env 后
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 三节点集群：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 | 节点 | MQTT | 控制台 |

@@ -86,6 +86,12 @@ spec:
                 secretKeyRef:
                   name: nextmqtt-secrets
                   key: cluster-secret
+            - name: NEXTMQTT_INTEGRATIONS__RABBIT__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nextmqtt-secrets
+                  key: rabbitmq-password
+                  optional: true
             - name: NEXTMQTT_CLUSTER__NODEID
               value: $(POD_NAME)
             - name: NEXTMQTT_CLUSTER__ADVERTISEURL

@@ -36,6 +36,25 @@ cluster:
   requestTimeoutSeconds: 5
   dataPort: 8090
 
+# Optional outbound bridges. Both may run at the same time; only the node that
+# accepted the original publish forwards, so a cluster does not duplicate.
+integrations:
+  kafka:
+    enabled: false
+    bootstrapServers: ""
+    topicPrefix: "mqtt."
+    filter: "#"
+  rabbitmq:
+    enabled: false
+    hostName: ""
+    port: 5672
+    username: guest
+    # Stored in the chart Secret; use existingSecret with the key
+    # rabbitmq-password for production.
+    password: guest
+    exchange: nextmqtt
+    filter: "#"
+
 # Use an existing Secret with keys admin-password, token-secret and
 # cluster-secret instead of the generated one.
 existingSecret: ""

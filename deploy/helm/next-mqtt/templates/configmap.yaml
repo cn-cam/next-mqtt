@@ -23,3 +23,13 @@ data:
   NEXTMQTT_CLUSTER__NODETIMEOUTSECONDS: {{ .Values.cluster.nodeTimeoutSeconds | quote }}
   NEXTMQTT_CLUSTER__REQUESTTIMEOUTSECONDS: {{ .Values.cluster.requestTimeoutSeconds | quote }}
   NEXTMQTT_CLUSTER__DATAPORT: {{ .Values.cluster.dataPort | quote }}
+  NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: {{ .Values.integrations.kafka.enabled | quote }}
+  NEXTMQTT_INTEGRATIONS__KAFKA__BOOTSTRAPSERVERS: {{ .Values.integrations.kafka.bootstrapServers | quote }}
+  NEXTMQTT_INTEGRATIONS__KAFKA__TOPICPREFIX: {{ .Values.integrations.kafka.topicPrefix | quote }}
+  NEXTMQTT_INTEGRATIONS__KAFKA__FILTER: {{ .Values.integrations.kafka.filter | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: {{ .Values.integrations.rabbitmq.enabled | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__HOSTNAME: {{ .Values.integrations.rabbitmq.hostName | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__PORT: {{ .Values.integrations.rabbitmq.port | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__USERNAME: {{ .Values.integrations.rabbitmq.username | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__EXCHANGE: {{ .Values.integrations.rabbitmq.exchange | quote }}
+  NEXTMQTT_INTEGRATIONS__RABBIT__FILTER: {{ .Values.integrations.rabbitmq.filter | quote }}

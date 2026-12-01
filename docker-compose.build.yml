@@ -1,0 +1,10 @@
+# Build the single-node image from this checkout.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Deployments from the published image do not need this file.
+services:
+  nextmqtt:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile

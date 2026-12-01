@@ -11,6 +11,16 @@ retained、セッション、キューはストレージを設定しない限り
 クライアントが再送します。
 :::
 
+## 構成の選択
+
+| 構成 | Docker Compose | Kubernetes | 備考 |
+| --- | --- | --- | --- |
+| 単体ノード | リポジトリ直下の `docker-compose.yml` | Helm：`replicaCount=1`、`cluster.enabled=false`、`autoscaling.enabled=false`、`podDisruptionBudget.enabled=false` | 最も簡単。フェイルオーバーなし |
+| 3 ノードクラスタ | `deploy/compose/docker-compose.cluster.yml` | Kustomize または Helm `replicaCount=3` | セッションレプリカとクロスノードルーティング |
+
+Kafka と RabbitMQ はどちらの構成でも任意で、同時に使えます。環境変数と Helm 値は
+[連携](#連携)を参照してください。
+
 ## コンテナイメージ
 
 ```bash
@@ -20,7 +30,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 利用できるタグ：
 
 - `latest` — `main` の最新安定ビルド
-- `0.34.1`、`0.33` — リリースタグ
+- `0.35.0`、`0.34` — リリースタグ
 - `sha-<commit>` — 不変のコミットビルド
 
 プラットフォーム：`linux/amd64`、`linux/arm64`。
@@ -63,16 +73,23 @@ docker run -d --name nextmqtt \
 ```bash
 cp .env.example .env
 # NEXTMQTT_ADMIN_PASSWORD と NEXTMQTT_ADMIN_TOKEN_SECRET を編集
-docker compose up -d
+docker compose up -d --no-build
 docker compose logs -f nextmqtt
 ```
+
+Compose ファイルに `build:` はありません。`--no-build` で取得済みイメージだけを使います。
+`NEXTMQTT_VERSION` は `latest` か、取得したタグに合わせてください。
 
 ### 3 ノードクラスタ
 
 ```bash
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# パスワード、トークンシークレット、NEXTMQTT_CLUSTER_SECRET を編集
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
+
+`NEXTMQTT_CLUSTER_SECRET` は全ノードで同じ値にし、16 文字以上にしてください。
 
 クラスタ用 Compose はダッシュボードを **8080–8082**、HTTPS を **8086–8088** に
 公開します（コンテナ内は 8084 のまま）。node-a は
@@ -188,18 +205,125 @@ helm install nextmqtt deploy/helm/next-mqtt \
 | `existingSecret` | `""` | 3 つのキーを持つ自前のシークレット |
 
 `existingSecret` を設定しない限り、Helm は `admin-password`、`token-secret`、
-`cluster-secret` を持つシークレットを作成します。
+`cluster-secret` を持つシークレットを作成します。RabbitMQ を有効にする場合は
+`rabbitmq-password` キーも必要です。
+
+単体ノードの Kubernetes では同じチャートを使い、クラスタ用のスケール設定を無効にします：
+
+```bash
+helm install nextmqtt deploy/helm/next-mqtt \
+  --namespace nextmqtt --create-namespace \
+  --set replicaCount=1 \
+  --set cluster.enabled=false \
+  --set autoscaling.enabled=false \
+  --set podDisruptionBudget.enabled=false \
+  --set admin.password='change-me-now' \
+  --set admin.tokenSecret="$(openssl rand -base64 32)"
+```
 
 ### アップグレード
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.34.1
+  --set image.tag=0.35.0
 ```
 
 ファイルストアをマウントしレプリカが新しい状態であれば、ローリング再起動でも永続
 セッションは残ります。ない場合はメモリ内のセッションが失われます。ノードを 1 台ずつ
 ドレインし、クライアントが再接続することを確認してください。
+
+## 連携
+
+Kafka と RabbitMQ は送信側のブリッジで、MQTT 配信を置き換えません。同時に動かせます。
+元の公開を受け付けたノードだけが転送するため、クラスタで重複しません。フィルター、
+プレフィックス、トピック変換は[設定](/ja/configuration#連携)を参照してください。
+
+### Compose
+
+単体ノードと 3 ノードの Compose は同じ変数を使います。Compose ファイルと同じ
+ディレクトリの `.env` に書きます。
+
+| ブリッジ | 変数 | 既定 |
+| --- | --- | --- |
+| Kafka | `NEXTMQTT_KAFKA_ENABLED` | `false` |
+| Kafka | `NEXTMQTT_KAFKA_BOOTSTRAP` | `127.0.0.1:9092` |
+| Kafka | `NEXTMQTT_KAFKA_PREFIX` | `mqtt.` |
+| Kafka | `NEXTMQTT_KAFKA_FILTER` | `#` |
+| RabbitMQ | `NEXTMQTT_RABBIT_ENABLED` | `false` |
+| RabbitMQ | `NEXTMQTT_RABBIT_HOST` | `127.0.0.1` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PORT` | `5672` |
+| RabbitMQ | `NEXTMQTT_RABBIT_USER` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_PASSWORD` | `guest` |
+| RabbitMQ | `NEXTMQTT_RABBIT_EXCHANGE` | `nextmqtt` |
+| RabbitMQ | `NEXTMQTT_RABBIT_FILTER` | `#` |
+
+コンテナ内の `127.0.0.1` はコンテナ自身です。Docker ホスト上のブローカーには
+`host.docker.internal`、同じ Compose プロジェクト内ならサービス名を使います。
+
+### Helm
+
+| 値 | 既定 | 説明 |
+| --- | --- | --- |
+| `integrations.kafka.enabled` | `false` | Kafka ブリッジを有効化 |
+| `integrations.kafka.bootstrapServers` | `""` | Kafka bootstrap サーバー |
+| `integrations.kafka.topicPrefix` | `mqtt.` | トピックプレフィックス |
+| `integrations.kafka.filter` | `#` | 転送する MQTT フィルター |
+| `integrations.rabbitmq.enabled` | `false` | RabbitMQ ブリッジを有効化 |
+| `integrations.rabbitmq.hostName` | `""` | RabbitMQ ホスト |
+| `integrations.rabbitmq.port` | `5672` | AMQP ポート |
+| `integrations.rabbitmq.username` | `guest` | RabbitMQ ユーザー |
+| `integrations.rabbitmq.password` | `guest` | Chart の Secret に保存 |
+| `integrations.rabbitmq.exchange` | `nextmqtt` | 永続 topic exchange |
+| `integrations.rabbitmq.filter` | `#` | 転送する MQTT フィルター |
+
+```bash
+# Kafka のみ
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092
+
+# RabbitMQ のみ
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+
+# 両方
+helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
+  --set integrations.kafka.enabled=true \
+  --set integrations.kafka.bootstrapServers=kafka:9092 \
+  --set integrations.rabbitmq.enabled=true \
+  --set integrations.rabbitmq.hostName=rabbitmq \
+  --set integrations.rabbitmq.password='<password>'
+```
+
+`existingSecret` を使う場合は、その Secret に `rabbitmq-password` を追加し、コマンド
+ラインにパスワードを書かないでください。
+
+### Kustomize
+
+`deploy/kubernetes/configmap.yaml` を編集します：
+
+```yaml
+NEXTMQTT_INTEGRATIONS__KAFKA__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__KAFKA__BOOTSTRAPSERVERS: "kafka.default.svc:9092"
+NEXTMQTT_INTEGRATIONS__RABBIT__ENABLED: "true"
+NEXTMQTT_INTEGRATIONS__RABBIT__HOSTNAME: "rabbitmq.default.svc"
+```
+
+RabbitMQ のパスワードは `nextmqtt-secrets` の `rabbitmq-password` キーから取得します。
+StatefulSet では任意キーなので、Kafka だけ有効でも起動できます。
+
+### 組み合わせ
+
+| Kafka | RabbitMQ | 設定 |
+| --- | --- | --- |
+| 無効 | 無効 | 両方の `*_ENABLED` を `false` のまま |
+| 有効 | 無効 | Kafka の bootstrap を設定し、RabbitMQ は無効のまま |
+| 無効 | 有効 | RabbitMQ のホスト、ユーザー、パスワードを設定し、Kafka は無効のまま |
+| 有効 | 有効 | 両方を設定。フィルターは独立して評価 |
+
+ブリッジ接続に失敗しても警告を記録するだけで、MQTT 公開はブロックされません。
 
 ## 本番チェックリスト
 
