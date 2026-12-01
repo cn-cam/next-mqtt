@@ -4,11 +4,13 @@
 // Usage: node scripts/pages-count-check.mjs docs/.vitepress/dist
 
 import { readdirSync, statSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const dist = process.argv[2] ? join(root, process.argv[2]) : join(root, 'docs/.vitepress/dist')
+const dist = process.argv[2]
+  ? resolve(process.cwd(), process.argv[2])
+  : join(root, 'docs/.vitepress/dist')
 const locales = ['zh', 'ja', 'ko']
 
 function htmlPages(directory, base = directory) {
