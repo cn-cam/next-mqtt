@@ -5,6 +5,14 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.34.1] - 2026-12-01
+
+### Fixed
+
+- Offline sessions restored from disk reported the restore time as
+  `connectedAt`. They now use `lastSeen`, so the dashboard and API no longer
+  show a misleading connection time after a restart.
+
 ## [0.34.0] - 2026-12-01
 
 ### Added
@@ -895,7 +903,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.34.1...HEAD
+[0.34.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.1
 [0.34.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.0
 [0.33.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.1
 [0.33.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.0

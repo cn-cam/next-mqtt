@@ -2,8 +2,8 @@ apiVersion: v2
 name: nextmqtt
 description: Cloud-native MQTT broker with management API and dashboard
 type: application
-version: 0.34.0
-appVersion: "0.34.0"
+version: 0.34.1
+appVersion: "0.34.1"
 home: https://github.com/cn-cam/next-mqtt
 sources:
   - https://github.com/cn-cam/next-mqtt

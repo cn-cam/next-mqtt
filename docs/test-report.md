@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.34.0 (2026-12-01). It records what was
+Verification snapshot for NextMQTT 0.34.1 (2026-12-01). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -19,6 +19,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P8 | 0.33.0 | Admin API rate limits, certificate hot reload and token rotation | Complete |
 | P8b | 0.33.1 | Fix HTTPS startup when a certificate is configured | Complete |
 | P9 | 0.34.0 | Dashboard structure, ADR backfill and SARIF image scan | Complete |
+| P9b | 0.34.1 | Offline restored sessions report `lastSeen` as `connectedAt` | Complete |
 
 ## Automated checks
 
@@ -26,9 +27,9 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 139 passed |
+| Broker tests | 140 passed |
 | Server tests | 55 passed |
-| Total | 257 passed, 0 failed |
+| Total | 258 passed, 0 failed |
 | Line coverage gate | Passed (67.2% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
@@ -40,7 +41,7 @@ live on the [Benchmarks](/benchmarks) page.
 
 ## Cross-node verification
 
-Three-node Compose stack on one host, broker image `0.34.0`:
+Three-node Compose stack on one host, broker image `0.34.1`:
 
 | Test | Result |
 | --- | --- |
