@@ -136,7 +136,7 @@ node web/bench-mixed.mjs 30 10 200
 ```
 
 扇出与混合路由脚本使用 Dashboard 的依赖，先在 `web/` 下运行 `npm ci`。集群检查可用
-`docker compose -f deploy/compose/docker-compose.cluster.yml up -d` 启动，然后把发布者
+`cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build` 启动，然后把发布者
 与订阅者分别指向暴露的三个 MQTT 端口。
 
 ## 说明
