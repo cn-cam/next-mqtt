@@ -41,7 +41,8 @@ pwsh scripts/dependency-audit.ps1
 ```
 
 容器任务会扫描构建出的镜像，存在有修复的 CRITICAL 漏洞时失败，并把 SARIF 报告上传到
-GitHub code scanning。
+GitHub code scanning。文档任务会构建站点，并检查英文、中文、日文、韩文暴露的页面集合
+完全一致。
 
 ## 控制台
 

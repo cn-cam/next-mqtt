@@ -13,6 +13,10 @@ Decisions that shape the repository and are expensive to reverse.
 | [0007](0007-kafka-bridge.md) | Kafka bridge with one reviewed client dependency |
 | [0008](0008-rabbitmq-bridge.md) | RabbitMQ bridge with a second reviewed dependency |
 | [0009](0009-integration-client-dependencies.md) | Keep integration clients as pinned packages, do not vendor |
+| [0010](0010-otlp-traces.md) | OTLP traces and JSON logs without a tracing SDK |
+| [0011](0011-consistency.md) | Consistency and failure semantics |
+| [0012](0012-storage-format-versioning.md) | Version every on-disk format |
+| [0013](0013-plugin-reload.md) | Atomic plugin reload and bounded lifecycle callbacks |
 
 English ADRs are authoritative. The Chinese, Japanese and Korean sites summarise
 them.

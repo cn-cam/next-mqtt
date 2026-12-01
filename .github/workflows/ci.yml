@@ -115,6 +115,13 @@ jobs:
         run: npm run build
         env:
           DOCS_BASE: /next-mqtt/
+      - name: Check translations and structure
+        run: |
+          node ../scripts/docs-consistency.mjs
+          pwsh -NoProfile -File ../scripts/docs-i18n-check.ps1
+          node ../scripts/api-surface-check.mjs
+      - name: Check locale page parity
+        run: node ../scripts/pages-count-check.mjs .vitepress/dist
       - uses: actions/upload-artifact@v4
         with:
           name: docs

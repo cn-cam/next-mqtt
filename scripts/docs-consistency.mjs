@@ -31,6 +31,14 @@ const pages = readdirSync(docs)
   .filter((name) => name.endsWith('.md') && !ignored.has(name))
   .sort()
 
+const adrPages = readdirSync(join(docs, 'adr'))
+  .filter((name) => name === 'index.md' || /^\d.*\.md$/.test(name))
+  .map((name) => `adr/${name}`)
+  .sort()
+
+pages.push(...adrPages)
+pages.push('legal/third-party-licenses.md')
+
 const labels = {
   h2: 'level-2 headings',
   h3: 'level-3 headings',

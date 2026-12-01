@@ -42,7 +42,8 @@ pwsh scripts/dependency-audit.ps1
 ```
 
 컨테이너 작업은 빌드한 이미지를 스캔하고 수정 버전이 있는 CRITICAL 취약점에서
-실패하며 SARIF 보고서를 GitHub code scanning에 업로드합니다.
+실패하며 SARIF 보고서를 GitHub code scanning에 업로드합니다. 문서 작업은 사이트를
+빌드하고 영어, 중국어, 일본어, 한국어가 같은 페이지 집합을 노출하는지 확인합니다.
 
 ## 대시보드
 

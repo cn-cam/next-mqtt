@@ -42,7 +42,8 @@ pwsh scripts/dependency-audit.ps1
 ```
 
 コンテナジョブはビルドしたイメージを走査し、修正版がある CRITICAL 脆弱性で失敗します。
-SARIF レポートは GitHub code scanning にアップロードされます。
+SARIF レポートは GitHub code scanning にアップロードされます。ドキュメントジョブは
+サイトをビルドし、英語・中国語・日本語・韓国語が同じページ集合を公開するか確認します。
 
 ## ダッシュボード
 

@@ -272,6 +272,7 @@ export default defineConfig({
   titleTemplate: ':title · NextMQTT',
   description: 'Next-generation .NET-native MQTT platform for cloud, edge and real-time data.',
   cleanUrls: false,
+  srcExclude: ['adr/README.md'],
   lastUpdated: true,
   ignoreDeadLinks: [/^http:\/\/localhost/],
   head: [

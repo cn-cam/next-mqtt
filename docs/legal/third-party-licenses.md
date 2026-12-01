@@ -1,9 +1,12 @@
 # Third-party licences
 
-NextMQTT's runtime currently has **no third-party NuGet dependencies**. The
-broker, protocol codec and HTTP API use only the .NET 10 platform.
+The core broker, protocol codec and HTTP API use only the .NET 10 platform. The
+Kafka and RabbitMQ bridges add two optional, reviewed runtime dependencies; with
+both disabled, the broker has no third-party NuGet dependency.
 
-Test and build tooling (not distributed with the runtime):
+## Build and test tooling
+
+Not distributed with the runtime:
 
 | Component | Version | Licence | Scope |
 | --- | --- | --- | --- |
@@ -17,10 +20,10 @@ Test and build tooling (not distributed with the runtime):
 | Vite | 7.x | MIT | Dashboard build |
 | VitePress | 1.6.x | MIT | Documentation site |
 
-## Dashboard runtime bundles
+## Distributed with the runtime
 
-The dashboard is a static bundle; the packages below are compiled into it and
-therefore distributed with the broker image and the release archives.
+The dashboard is a static bundle; the server-side packages below are loaded by
+the broker process, and the JavaScript packages are compiled into the bundle.
 
 | Component | Version | Licence | Purpose |
 | --- | --- | --- | --- |
