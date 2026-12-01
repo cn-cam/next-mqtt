@@ -71,6 +71,7 @@ flowchart LR
 docker run -d --name nextmqtt \
   -p 1883:1883 \
   -p 8080:8080 \
+  -p 8083:8083 \
   -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
   ghcr.io/cn-cam/next-mqtt:latest
 ```
@@ -79,7 +80,9 @@ Docker Hub 镜像：
 
 ```bash
 docker run -d --name nextmqtt \
-  -p 1883:1883 -p 8080:8080 -p 8083:8083 \
+  -p 1883:1883 \
+  -p 8080:8080 \
+  -p 8083:8083 \
   -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
   oooooooooocam/next-mqtt:latest
 ```
