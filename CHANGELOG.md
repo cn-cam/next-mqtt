@@ -5,6 +5,21 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.34.0] - 2026-12-01
+
+### Added
+
+- ADRs 0011–0013 record consistency semantics, on-disk format versioning and
+  atomic plugin reload.
+- The container job uploads its Trivy SARIF report to GitHub code scanning.
+
+### Changed
+
+- The dashboard debugger is split into connection, subscription, publish and log
+  panels; clients, retained and subscriptions share one paged-search composable;
+  the API console sends requests through the same client as the rest of the
+  dashboard.
+
 ## [0.33.1] - 2026-11-30
 
 ### Fixed
@@ -880,7 +895,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.33.1...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.0
 [0.33.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.1
 [0.33.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.0
 [0.32.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.32.0
