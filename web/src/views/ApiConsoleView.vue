@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { TOKEN_KEY } from '../api/client'
+import { rawRequest } from '../api/client'
 import { apiEndpoints, type ApiEndpoint } from '../api/endpoints'
 import { t } from '../i18n'
 import Icon from '../components/Icon.vue'
@@ -53,36 +53,24 @@ async function send(): Promise<void> {
     }
   }
 
-  const headers = new Headers({ Accept: 'application/json' })
-
-  if (method.value === 'POST' && trimmed) {
-    headers.set('Content-Type', 'application/json')
-  }
-
-  if (selected.value.auth) {
-    const token = localStorage.getItem(TOKEN_KEY)
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-  }
-
   sending.value = true
-  const started = performance.now()
 
   try {
-    const result = await fetch(path.value, {
-      method: method.value,
-      headers,
-      body: method.value === 'POST' && trimmed ? trimmed : undefined,
-    })
-
-    const text = await result.text()
-    const contentType = result.headers.get('content-type') ?? ''
+    const result = await rawRequest(
+      path.value,
+      {
+        method: method.value,
+        body: method.value === 'POST' && trimmed ? trimmed : undefined,
+      },
+      selected.value.auth,
+    )
 
     response.value = {
       status: result.status,
       statusText: result.statusText,
-      duration: Math.round(performance.now() - started),
-      contentType,
-      body: contentType.includes('json') ? pretty(text) : text,
+      duration: result.duration,
+      contentType: result.contentType,
+      body: result.contentType.includes('json') ? pretty(result.body) : result.body,
     }
   } catch {
     error.value = t('apiConsole.requestFailed')

@@ -98,6 +98,61 @@ function query(params: Record<string, string | number | undefined>): string {
   return value ? `?${value}` : ''
 }
 
+/** Raw HTTP result used by the API console, including error statuses. */
+export interface RawResponse {
+  status: number
+  statusText: string
+  duration: number
+  contentType: string
+  body: string
+}
+
+/**
+ * Sends a request and returns the body even for error statuses. Token handling
+ * matches `api`, so the console does not need its own authentication code.
+ */
+export async function rawRequest(
+  path: string,
+  init: RequestInit = {},
+  authenticated = true,
+): Promise<RawResponse> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  if (authenticated) {
+    const value = token()
+    if (value) headers.set('Authorization', `Bearer ${value}`)
+  }
+
+  const started = performance.now()
+
+  let response: Response
+
+  try {
+    response = await fetch(path, { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'Network request failed. Is the broker reachable?')
+  }
+
+  if (response.status === 401 && authenticated) {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_KEY)
+    window.dispatchEvent(new CustomEvent('nextmqtt:unauthorized'))
+  }
+
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    duration: Math.round(performance.now() - started),
+    contentType: response.headers.get('content-type') ?? '',
+    body: await response.text(),
+  }
+}
+
 export const api = {
   login(username: string, password: string): Promise<LoginResponse> {
     return request<LoginResponse>(

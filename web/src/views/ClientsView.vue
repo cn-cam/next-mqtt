@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../api/client'
-import type { ClientInfo, Paged, SubscriptionInfo } from '../api/types'
-import { useAutoRefresh } from '../composables/useAutoRefresh'
+import type { ClientInfo, SubscriptionInfo } from '../api/types'
+import { usePagedSearch } from '../composables/usePagedSearch'
 import { useToast } from '../composables/useToast'
 import { t } from '../i18n'
 import { formatDate, formatExpiry, formatRelative, formatQos } from '../utils/format'
@@ -13,46 +13,24 @@ import Pagination from '../components/Pagination.vue'
 import StatusPill from '../components/StatusPill.vue'
 
 const toast = useToast()
-const page = ref(1)
-const pageSize = 10
-const search = ref('')
-const appliedSearch = ref('')
-const data = ref<Paged<ClientInfo>>({ items: [], total: 0, page: 1, pageSize })
+const {
+  page,
+  pageSize,
+  search,
+  appliedSearch,
+  data,
+  refresh,
+  refreshing,
+  error,
+  onSearchInput,
+  clearSearch,
+} = usePagedSearch<ClientInfo>((query) => api.clients(query), 10)
+
 const selected = ref<ClientInfo | null>(null)
 const subscriptions = ref<SubscriptionInfo[]>([])
 const drawerLoading = ref(false)
 const kickTarget = ref<ClientInfo | null>(null)
 const kickOpen = computed(() => kickTarget.value !== null)
-
-let debounce: number | undefined
-
-async function load(): Promise<void> {
-  data.value = await api.clients({
-    search: appliedSearch.value,
-    page: page.value,
-    pageSize,
-  })
-}
-
-const { refresh, refreshing, error } = useAutoRefresh(load, 5000)
-
-watch(page, () => void refresh())
-
-function onSearchInput(): void {
-  window.clearTimeout(debounce)
-  debounce = window.setTimeout(() => {
-    appliedSearch.value = search.value
-    page.value = 1
-    void refresh()
-  }, 250)
-}
-
-function clearSearch(): void {
-  search.value = ''
-  appliedSearch.value = ''
-  page.value = 1
-  void refresh()
-}
 
 async function openClient(client: ClientInfo): Promise<void> {
   selected.value = client

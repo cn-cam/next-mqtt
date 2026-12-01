@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../api/client'
-import type { Paged, RetainedInfo } from '../api/types'
-import { useAutoRefresh } from '../composables/useAutoRefresh'
+import type { RetainedInfo } from '../api/types'
+import { usePagedSearch } from '../composables/usePagedSearch'
 import { useToast } from '../composables/useToast'
 import { t } from '../i18n'
 import { formatBytes, formatDate, formatQos } from '../utils/format'
@@ -13,43 +13,20 @@ import Pagination from '../components/Pagination.vue'
 import { RouterLink } from 'vue-router'
 
 const toast = useToast()
-const page = ref(1)
-const pageSize = 15
-const search = ref('')
-const appliedSearch = ref('')
+const {
+  page,
+  pageSize,
+  search,
+  data,
+  refresh,
+  refreshing,
+  error,
+  onSearchInput,
+  clearSearch,
+} = usePagedSearch<RetainedInfo>((query) => api.retained(query), 15)
+
 const deleteTarget = ref<RetainedInfo | null>(null)
 const deleteOpen = computed(() => deleteTarget.value !== null)
-const data = ref<Paged<RetainedInfo>>({ items: [], total: 0, page: 1, pageSize })
-
-let debounce: number | undefined
-
-async function load(): Promise<void> {
-  data.value = await api.retained({
-    search: appliedSearch.value,
-    page: page.value,
-    pageSize,
-  })
-}
-
-const { refresh, refreshing, error } = useAutoRefresh(load, 5000)
-
-watch(page, () => void refresh())
-
-function onSearchInput(): void {
-  window.clearTimeout(debounce)
-  debounce = window.setTimeout(() => {
-    appliedSearch.value = search.value
-    page.value = 1
-    void refresh()
-  }, 250)
-}
-
-function clearSearch(): void {
-  search.value = ''
-  appliedSearch.value = ''
-  page.value = 1
-  void refresh()
-}
 
 async function confirmDelete(): Promise<void> {
   if (!deleteTarget.value) return

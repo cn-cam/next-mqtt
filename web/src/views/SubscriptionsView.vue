@@ -1,49 +1,24 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
 import { api } from '../api/client'
-import type { Paged, SubscriptionInfo } from '../api/types'
-import { useAutoRefresh } from '../composables/useAutoRefresh'
+import type { SubscriptionInfo } from '../api/types'
+import { usePagedSearch } from '../composables/usePagedSearch'
 import { t } from '../i18n'
 import { formatQos, formatRetainHandling } from '../utils/format'
 import EmptyState from '../components/EmptyState.vue'
 import Icon from '../components/Icon.vue'
 import Pagination from '../components/Pagination.vue'
 
-const page = ref(1)
-const pageSize = 15
-const search = ref('')
-const appliedSearch = ref('')
-const data = ref<Paged<SubscriptionInfo>>({ items: [], total: 0, page: 1, pageSize })
-
-let debounce: number | undefined
-
-async function load(): Promise<void> {
-  data.value = await api.subscriptions({
-    search: appliedSearch.value,
-    page: page.value,
-    pageSize,
-  })
-}
-
-const { refresh, refreshing, error } = useAutoRefresh(load, 5000)
-
-watch(page, () => void refresh())
-
-function onSearchInput(): void {
-  window.clearTimeout(debounce)
-  debounce = window.setTimeout(() => {
-    appliedSearch.value = search.value
-    page.value = 1
-    void refresh()
-  }, 250)
-}
-
-function clearSearch(): void {
-  search.value = ''
-  appliedSearch.value = ''
-  page.value = 1
-  void refresh()
-}
+const {
+  page,
+  pageSize,
+  search,
+  data,
+  refresh,
+  refreshing,
+  error,
+  onSearchInput,
+  clearSearch,
+} = usePagedSearch<SubscriptionInfo>((query) => api.subscriptions(query), 15)
 </script>
 
 <template>
