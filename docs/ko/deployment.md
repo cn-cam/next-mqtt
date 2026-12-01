@@ -100,8 +100,9 @@ docker compose -f docker-compose.cluster.yml up -d --no-build
 허용됩니다. 단일 공개 진입점이 필요하면 dashboard override를 추가합니다:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml \
-               -f deploy/compose/docker-compose.dashboard.yml up -d
+cd deploy/compose
+docker compose -f docker-compose.cluster.yml \
+               -f docker-compose.dashboard.yml up -d --no-build
 ```
 
 **8443**에서 TLS를 한 번 종단하고 `ip_hash`로 node-a/b/c에 전달하므로 브라우저가 한
@@ -161,7 +162,7 @@ kubectl -n nextmqtt port-forward svc/nextmqtt-http 8080:8080
 | `Service/nextmqtt-mqtt` | MQTT TCP/TLS/WS, LoadBalancer |
 | `Service/nextmqtt-http` | Ingress 뒤의 대시보드/API |
 | `ConfigMap/nextmqtt-config` | 비밀 아닌 설정 |
-| `Secret/nextmqtt-secrets` | 관리자, 토큰, 클러스터 시크릿 |
+| `Secret/nextmqtt-secrets` | 관리자, 토큰, 클러스터, 선택적 RabbitMQ 비밀번호 |
 | `Ingress` | 대시보드와 WebSocket 라우팅 |
 | `PodDisruptionBudget` | 중단 시 최소 2노드 유지 |
 | `HorizontalPodAutoscaler` | CPU 70%에서 3–9 Pod |

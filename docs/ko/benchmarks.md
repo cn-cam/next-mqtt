@@ -148,7 +148,7 @@ node web/bench-mixed.mjs 30 10 200
 ```
 
 팬아웃과 혼합 라우팅은 대시보드 의존성을 쓰므로 먼저 `web/`에서 `npm ci`를 실행합니다. 클러스터 확인은
-`docker compose -f deploy/compose/docker-compose.cluster.yml up -d`로 시작한 뒤 노출된 세
+`cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build`로 시작한 뒤 노출된 세
 MQTT 포트로 발행자와 구독자를 연결합니다.
 
 ## 참고

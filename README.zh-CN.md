@@ -90,10 +90,19 @@ docker run -d --name nextmqtt \
 浏览器打开 <http://localhost:8080>，使用 `admin` 与上面设置的密码登录。
 MQTT 客户端连接 `mqtt://localhost:1883`。
 
-### Docker Compose 三节点集群
+### Docker Compose 单节点与三节点
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+# 单节点
+cp .env.example .env
+# 编辑管理密码与令牌密钥
+docker compose up -d --no-build
+
+# 三节点集群
+cd deploy/compose
+cp .env.example .env
+# 编辑密码、令牌密钥与集群密钥
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 ### 源码运行

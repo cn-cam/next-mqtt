@@ -156,8 +156,8 @@ node web/bench-mixed.mjs 30 10 200
 
 Fan-out and mixed routing use the dashboard dependencies, so run `npm ci` in
 `web/` first. For the
-cluster checks, start the stack with `docker compose -f
-deploy/compose/docker-compose.cluster.yml up -d` and point the publisher and
+cluster checks, start the stack with `cd deploy/compose && docker compose -f
+docker-compose.cluster.yml up -d --no-build` and point the publisher and
 subscribers at the three exposed MQTT ports.
 
 ## Notes

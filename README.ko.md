@@ -112,11 +112,13 @@ docker run -d --name nextmqtt \
 # 단일 노드
 cp .env.example .env
 # 관리자 비밀번호와 토큰 시크릿 편집
-docker compose up -d
+docker compose up -d --no-build
 
 # 3노드 클러스터
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# 비밀번호, 토큰 시크릿, 클러스터 시크릿 편집
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 3노드 클러스터의 호스트 포트:

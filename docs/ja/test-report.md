@@ -73,5 +73,5 @@ node web/bench-fanout.mjs 200 500
 node web/bench-mixed.mjs 30 10 200
 ```
 
-クラスタの確認は `docker compose -f deploy/compose/docker-compose.cluster.yml up -d` で
+クラスタの確認は `cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build` で
 起動し、公開された 3 つの MQTT ポートへ接続します。

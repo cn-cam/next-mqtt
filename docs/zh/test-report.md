@@ -70,5 +70,5 @@ node web/bench-fanout.mjs 200 500
 node web/bench-mixed.mjs 30 10 200
 ```
 
-集群检查用 `docker compose -f deploy/compose/docker-compose.cluster.yml up -d`，再连接
+集群检查用 `cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build`，再连接
 暴露的三个 MQTT 端口。

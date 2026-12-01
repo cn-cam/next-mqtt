@@ -115,11 +115,13 @@ MQTT クライアントは `mqtt://localhost:1883` に接続します。
 # 単体ノード
 cp .env.example .env
 # 管理パスワードとトークンシークレットを編集
-docker compose up -d
+docker compose up -d --no-build
 
 # 3 ノードクラスタ
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# パスワード、トークンシークレット、クラスタシークレットを編集
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 3 ノードクラスタのホストポート：

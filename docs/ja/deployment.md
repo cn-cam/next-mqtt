@@ -101,8 +101,9 @@ docker compose -f docker-compose.cluster.yml up -d --no-build
 全体で受け付けられます。単一の公開入口が必要な場合は dashboard override を追加します：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml \
-               -f deploy/compose/docker-compose.dashboard.yml up -d
+cd deploy/compose
+docker compose -f docker-compose.cluster.yml \
+               -f docker-compose.dashboard.yml up -d --no-build
 ```
 
 **8443** で TLS を終端し、`ip_hash` で node-a/b/c に転送するため、ブラウザーは 1 つの
@@ -162,7 +163,7 @@ kubectl -n nextmqtt port-forward svc/nextmqtt-http 8080:8080
 | `Service/nextmqtt-mqtt` | MQTT TCP/TLS/WS、LoadBalancer |
 | `Service/nextmqtt-http` | Ingress 背後のダッシュボード/API |
 | `ConfigMap/nextmqtt-config` | 秘密でない設定 |
-| `Secret/nextmqtt-secrets` | 管理者、トークン、クラスタの秘密 |
+| `Secret/nextmqtt-secrets` | 管理者、トークン、クラスタ、任意の RabbitMQ パスワード |
 | `Ingress` | ダッシュボードと WebSocket のルーティング |
 | `PodDisruptionBudget` | 障害時も最低 2 ノードを維持 |
 | `HorizontalPodAutoscaler` | CPU 70% で 3〜9 Pod |

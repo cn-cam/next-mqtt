@@ -76,5 +76,5 @@ node web/bench-fanout.mjs 200 500
 node web/bench-mixed.mjs 30 10 200
 ```
 
-The cluster checks use `docker compose -f deploy/compose/docker-compose.cluster.yml
-up -d` and the three exposed MQTT ports.
+The cluster checks use `cd deploy/compose && docker compose -f
+docker-compose.cluster.yml up -d --no-build` and the three exposed MQTT ports.

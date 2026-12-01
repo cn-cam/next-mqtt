@@ -74,5 +74,5 @@ node web/bench-fanout.mjs 200 500
 node web/bench-mixed.mjs 30 10 200
 ```
 
-클러스터 확인은 `docker compose -f deploy/compose/docker-compose.cluster.yml up -d`로
+클러스터 확인은 `cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build`로
 시작하고 노출된 세 MQTT 포트로 연결합니다.

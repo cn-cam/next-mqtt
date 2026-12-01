@@ -105,8 +105,9 @@ owns, and a token is only accepted cluster-wide when
 entry point, add the dashboard override:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml \
-               -f deploy/compose/docker-compose.dashboard.yml up -d --no-build
+cd deploy/compose
+docker compose -f docker-compose.cluster.yml \
+               -f docker-compose.dashboard.yml up -d --no-build
 ```
 
 It terminates TLS once on port **8443** and forwards to node-a/b/c with
@@ -166,7 +167,7 @@ The default Ingress host is `nextmqtt.example.com`; edit
 | `Service/nextmqtt-mqtt` | MQTT TCP/TLS/WS, type LoadBalancer |
 | `Service/nextmqtt-http` | Dashboard/API behind Ingress |
 | `ConfigMap/nextmqtt-config` | Non-secret settings |
-| `Secret/nextmqtt-secrets` | Admin, token and cluster secrets |
+| `Secret/nextmqtt-secrets` | Admin, token, cluster and optional RabbitMQ password |
 | `Ingress` | Dashboard and WebSocket routing |
 | `PodDisruptionBudget` | Keeps at least 2 nodes during disruptions |
 | `HorizontalPodAutoscaler` | 3–9 pods at 70% CPU |

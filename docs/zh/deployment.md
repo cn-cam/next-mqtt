@@ -95,8 +95,9 @@ docker compose -f docker-compose.cluster.yml up -d --no-build
 叠加 dashboard override：
 
 ```bash
-docker compose -f deploy/compose/docker-compose.cluster.yml \
-               -f deploy/compose/docker-compose.dashboard.yml up -d
+cd deploy/compose
+docker compose -f docker-compose.cluster.yml \
+               -f docker-compose.dashboard.yml up -d --no-build
 ```
 
 它在 **8443** 上统一终止 TLS，并用 `ip_hash` 转发到 node-a/b/c，使浏览器固定在一个
@@ -153,7 +154,7 @@ http://nextmqtt-2.nextmqtt-headless.nextmqtt.svc.cluster.local:8080
 | `Service/nextmqtt-mqtt` | MQTT TCP/TLS/WS，类型 LoadBalancer |
 | `Service/nextmqtt-http` | Ingress 背后的控制台/API |
 | `ConfigMap/nextmqtt-config` | 非敏感设置 |
-| `Secret/nextmqtt-secrets` | 管理员、令牌与集群密钥 |
+| `Secret/nextmqtt-secrets` | 管理员、令牌、集群与可选 RabbitMQ 密码 |
 | `Ingress` | 控制台与 WebSocket 路由 |
 | `PodDisruptionBudget` | 中断期间至少保留 2 个节点 |
 | `HorizontalPodAutoscaler` | CPU 70% 时 3–9 个 Pod |

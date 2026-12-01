@@ -151,7 +151,7 @@ node web/bench-mixed.mjs 30 10 200
 ファンアウトと混合ルーティングはダッシュボードの依存を使うため、先に `web/` で
 `npm ci` を実行します。
 クラスタの確認は
-`docker compose -f deploy/compose/docker-compose.cluster.yml up -d` で起動し、公開された
+`cd deploy/compose && docker compose -f docker-compose.cluster.yml up -d --no-build` で起動し、公開された
 3 つの MQTT ポートへ発行側と購読側を向けます。
 
 ## 注記

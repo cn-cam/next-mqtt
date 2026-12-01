@@ -118,11 +118,13 @@ Both shapes use the same image:
 # single node
 cp .env.example .env
 # edit the admin password and token secret
-docker compose up -d
+docker compose up -d --no-build
 
 # three-node cluster
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# edit the password, token secret and cluster secret
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 Host ports for the three-node cluster:

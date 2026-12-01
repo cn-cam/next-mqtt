@@ -110,11 +110,13 @@ docker run -d --name nextmqtt \
 # 单节点
 cp .env.example .env
 # 编辑 .env 中的管理密码与令牌密钥
-docker compose up -d
+docker compose up -d --no-build
 
 # 三节点集群
-export NEXTMQTT_CLUSTER_SECRET='a-long-shared-secret'
-docker compose -f deploy/compose/docker-compose.cluster.yml up -d
+cd deploy/compose
+cp .env.example .env
+# 编辑密码、令牌密钥与集群密钥
+docker compose -f docker-compose.cluster.yml up -d --no-build
 ```
 
 三节点集群的宿主机端口：
