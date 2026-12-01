@@ -28,6 +28,9 @@ live on the [Benchmarks](/benchmarks) page.
 | Broker tests | 139 passed |
 | Server tests | 55 passed |
 | Total | 257 passed, 0 failed |
+| Line coverage gate | Passed (67.2% overall) |
+| NuGet vulnerability audit | Passed |
+| Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |
 | Documentation build (four locales) | Passed |
 | Documentation coverage, structure and i18n | Passed |
