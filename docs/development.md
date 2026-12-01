@@ -44,7 +44,7 @@ pwsh scripts/dependency-audit.ps1
 ```
 
 The container job scans the built image for CRITICAL vulnerabilities that have a
-fix.
+fix, and uploads the SARIF report to GitHub code scanning.
 
 ## Dashboard
 

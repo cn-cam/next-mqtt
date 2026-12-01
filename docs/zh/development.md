@@ -40,7 +40,8 @@ pwsh scripts/coverage-check.ps1 -Path TestResults
 pwsh scripts/dependency-audit.ps1
 ```
 
-容器任务会扫描构建出的镜像，存在有修复的 CRITICAL 漏洞时失败。
+容器任务会扫描构建出的镜像，存在有修复的 CRITICAL 漏洞时失败，并把 SARIF 报告上传到
+GitHub code scanning。
 
 ## 控制台
 

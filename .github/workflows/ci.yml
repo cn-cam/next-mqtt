@@ -142,6 +142,9 @@ jobs:
   docker:
     name: Container image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -159,12 +162,21 @@ jobs:
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${{ github.workspace }}:/work" \
             aquasec/trivy:0.58.1 image \
             --exit-code 1 \
             --severity CRITICAL \
             --ignore-unfixed \
             --scanners vuln \
+            --format sarif \
+            --output /work/trivy-results.sarif \
             nextmqtt:ci
+      - name: Upload image scan results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: container
       - name: Smoke test image
         run: |
           docker run -d --name nextmqtt-ci -p 1883:1883 -p 8080:8080 \
