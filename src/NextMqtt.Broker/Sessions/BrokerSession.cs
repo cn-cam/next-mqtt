@@ -246,6 +246,9 @@ public sealed class BrokerSession : IDisposable
             SessionExpiryInterval = sessionExpiryInterval;
             ExpiresAt = expiresAt;
             LastSeen = lastSeen;
+            // There is no connection after a restore; use the last known
+            // activity instead of the process start time for the UI.
+            ConnectedAt = lastSeen;
 
             foreach (var message in queued)
             {

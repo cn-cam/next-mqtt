@@ -232,6 +232,37 @@ public sealed class SessionSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task Restored_offline_session_uses_last_seen_as_connected_at()
+    {
+        var store = new FileSessionSnapshotStore(SnapshotPath);
+        var broker = TestBroker.Create(sessionStore: store);
+
+        var (_, session, connection) = await TestBroker.ConnectAsync(
+            "restored-time",
+            cleanStart: false,
+            sessionExpiry: 300,
+            broker: broker);
+
+        await broker.OnConnectionClosedAsync(session, connection, disconnect: null, graceful: true);
+        await broker.DisposeAsync();
+
+        var restoredBroker = TestBroker.Create(
+            sessionStore: new FileSessionSnapshotStore(SnapshotPath));
+
+        try
+        {
+            var restored = restoredBroker.Sessions.Get("restored-time");
+
+            Assert.NotNull(restored);
+            Assert.Equal(restored.LastSeen, restored.ConnectedAt);
+        }
+        finally
+        {
+            await restoredBroker.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public void Legacy_snapshot_is_read_and_versioned_on_the_next_save()
     {
         Directory.CreateDirectory(_directory);
