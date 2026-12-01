@@ -73,4 +73,43 @@ if (violations.length > 0) {
   process.exit(1)
 }
 
+// The README quick starts are copied into several files; a missing or extra
+// published port is easy to miss in review. Compare every docker run block.
+const readmes = readdirSync(root).filter((name) => /^README.*\.md$/.test(name)).sort()
+let expectedPorts = null
+
+for (const page of readmes) {
+  const text = readFileSync(join(root, page), 'utf8')
+  const blocks = text.matchAll(/```bash\r?\n([\s\S]*?)```/g)
+
+  for (const block of blocks) {
+    if (!block[1].includes('docker run')) {
+      continue
+    }
+
+    const ports = [...block[1].matchAll(/-p\s+(\d+):/g)]
+      .map((match) => match[1])
+      .sort()
+
+    if (expectedPorts === null) {
+      expectedPorts = ports
+      continue
+    }
+
+    if (ports.join(',') !== expectedPorts.join(',')) {
+      violations.push(`${page}: docker run publishes ${ports.join(', ') || 'no ports'}; expected ${expectedPorts.join(', ')}`)
+    }
+  }
+}
+
+if (violations.length > 0) {
+  console.log('Documentation consistency: violations found')
+  for (const violation of violations) {
+    console.log(`  ${violation}`)
+  }
+  console.log('')
+  console.log('Keep the README docker run ports identical in every locale and registry example.')
+  process.exit(1)
+}
+
 console.log(`Documentation consistency: OK (${pages.length} page(s) × ${locales.length} locale(s))`)
