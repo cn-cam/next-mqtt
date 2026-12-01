@@ -40,10 +40,16 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore NextMqtt.slnx
+      - name: Dependency audit
+        shell: pwsh
+        run: ./scripts/dependency-audit.ps1
       - name: Build
         run: dotnet build NextMqtt.slnx -c Release --no-restore
       - name: Test
-        run: dotnet test NextMqtt.slnx -c Release --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+        run: dotnet test NextMqtt.slnx -c Release --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults --collect:"XPlat Code Coverage"
+      - name: Coverage gate
+        shell: pwsh
+        run: ./scripts/coverage-check.ps1 -Path TestResults
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -149,6 +155,16 @@ jobs:
           tags: nextmqtt:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Scan image
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image \
+            --exit-code 1 \
+            --severity CRITICAL \
+            --ignore-unfixed \
+            --scanners vuln \
+            nextmqtt:ci
       - name: Smoke test image
         run: |
           docker run -d --name nextmqtt-ci -p 1883:1883 -p 8080:8080 \

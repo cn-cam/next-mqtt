@@ -32,6 +32,17 @@ dotnet test NextMqtt.slnx -c Release
 統合テストは一時ポートでブローカーを起動し、CONNECT、QoS 0/1/2、retained、遺言、
 永続セッション、乗っ取り、ACL、認証を検証します。
 
+CI は行カバレッジ（全体 60%、Core と Broker 70%、Server 20%）も検査し、NuGet が
+脆弱なパッケージを報告すると失敗します。同じ検査をローカルで実行できます：
+
+```bash
+dotnet test NextMqtt.slnx -c Release --collect:"XPlat Code Coverage" --results-directory TestResults
+pwsh scripts/coverage-check.ps1 -Path TestResults
+pwsh scripts/dependency-audit.ps1
+```
+
+コンテナジョブはビルドしたイメージを走査し、修正版がある CRITICAL 脆弱性で失敗します。
+
 ## ダッシュボード
 
 ```bash

@@ -31,6 +31,17 @@ dotnet test NextMqtt.slnx -c Release
 集成测试在临时端口启动 Broker，覆盖 CONNECT、QoS 0/1/2、保留消息、遗嘱、持久会话、
 会话接管、ACL 与认证。
 
+CI 还会检查行覆盖率（总体 60%，Core 与 Broker 70%，Server 20%），并在 NuGet 报告
+存在漏洞包时失败。本地可运行同样的检查：
+
+```bash
+dotnet test NextMqtt.slnx -c Release --collect:"XPlat Code Coverage" --results-directory TestResults
+pwsh scripts/coverage-check.ps1 -Path TestResults
+pwsh scripts/dependency-audit.ps1
+```
+
+容器任务会扫描构建出的镜像，存在有修复的 CRITICAL 漏洞时失败。
+
 ## 控制台
 
 ```bash

@@ -33,6 +33,19 @@ Integration tests start a broker on an ephemeral port and exercise CONNECT,
 QoS 0/1/2, retained messages, wills, persistent sessions, takeover, ACL and
 authentication.
 
+CI also enforces line coverage (60% overall, 70% for Core and Broker, 20% for
+Server) and fails when NuGet reports a vulnerable package. Run the same checks
+locally:
+
+```bash
+dotnet test NextMqtt.slnx -c Release --collect:"XPlat Code Coverage" --results-directory TestResults
+pwsh scripts/coverage-check.ps1 -Path TestResults
+pwsh scripts/dependency-audit.ps1
+```
+
+The container job scans the built image for CRITICAL vulnerabilities that have a
+fix.
+
 ## Dashboard
 
 ```bash
