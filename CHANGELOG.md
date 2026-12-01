@@ -5,6 +5,23 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.35.0] - 2026-12-01
+
+### Added
+
+- `deploy/compose/.env.example` and a shared integration matrix for the
+  single-node and three-node Compose deployments.
+- Helm values and Kustomize keys for the optional Kafka and RabbitMQ bridges,
+  including a `rabbitmq-password` Secret key.
+- `docker-compose.build.yml` overrides for developers who build from source.
+
+### Changed
+
+- The Compose files no longer contain a `build:` section. Deployments use the
+  published image with `--no-build`; local builds add the build override.
+- Deployment docs show the single-node, cluster, Kafka-only, RabbitMQ-only and
+  both-bridges combinations for Compose, Helm and Kustomize.
+
 ## [0.34.1] - 2026-12-01
 
 ### Fixed
@@ -903,7 +920,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.34.1...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.35.0
 [0.34.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.1
 [0.34.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.0
 [0.33.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.33.1
