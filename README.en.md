@@ -107,6 +107,49 @@ docker run -d --name nextmqtt \
   oooooooooocam/next-mqtt:latest
 ```
 
+The default container is plaintext: MQTT on 1883, HTTP on 8080 and WebSocket on
+8083. MQTT TLS (8883) and dashboard HTTPS/WSS (8084) are opt-in:
+
+```bash
+docker run -d --name nextmqtt \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
+  -v /path/to/certs:/certs:ro \
+  -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
+  ghcr.io/cn-cam/next-mqtt:latest
+```
+
+Use `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` and
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD` for a PFX instead of a PEM key. The
+container runs as UID 10001, so the certificate and key must be readable. Then
+use `mqtts://localhost:8883`, `https://localhost:8084/` and
+`wss://localhost:8084/mqtt`. See [docs/tls.md](docs/tls.md) for certificate
+formats, self-signed testing and reverse proxies.
+
+Common environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXTMQTT_ADMIN_PASSWORD` | Dashboard admin password |
+| `NEXTMQTT_ADMIN_TOKEN_SECRET` | Stable token signing key shared by cluster nodes |
+| `NEXTMQTT_ALLOW_ANONYMOUS` | Allow clients without credentials |
+| `NEXTMQTT_SERVER__TLS__ENABLED` | Start the MQTT TLS listener |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEPATH` | MQTT certificate (PEM or PFX) |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH` | PEM private key |
+| `NEXTMQTT_SERVER__HTTP__TLSPORT` | HTTPS/WSS port, normally 8084 |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH` | Dashboard certificate |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH` | Dashboard PEM private key |
+| `NEXTMQTT_KAFKA_ENABLED` / `NEXTMQTT_RABBIT_ENABLED` | Optional outbound bridges |
+
+The full list, including storage and rate limits, is in
+[docs/configuration.md](docs/configuration.md).
+
 Open <http://localhost:8080> and sign in as `admin` with the password you
 passed. MQTT clients connect to `mqtt://localhost:1883`.
 

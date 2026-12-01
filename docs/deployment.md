@@ -66,6 +66,10 @@ The image includes a `HEALTHCHECK` against `/healthz`.
 | 8083 | MQTT WebSocket |
 | 8084 | HTTPS/WSS (enable with `Server:Http:CertificatePath`) |
 
+MQTT TLS and dashboard HTTPS stay off until certificates and the `Server:Tls` /
+`Server:Http` settings are configured; see [TLS](/tls) for the environment
+variables and mounts.
+
 ## Docker Compose
 
 ### Single node

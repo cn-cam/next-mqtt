@@ -32,7 +32,8 @@ docker pull oooooooooocam/next-mqtt:latest
 
 Open <http://localhost:8080> and sign in as `admin` with the password you
 passed. The dashboard is served by the broker itself; no separate web server is
-required.
+required. The container is plaintext by default; for MQTT TLS on 8883 and
+dashboard HTTPS/WSS on 8084, see [TLS](/tls).
 
 ::: warning Development defaults
 The shipped configuration allows anonymous MQTT clients and permissive ACLs so

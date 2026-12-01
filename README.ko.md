@@ -101,6 +101,49 @@ docker run -d --name nextmqtt \
   oooooooooocam/next-mqtt:latest
 ```
 
+기본 컨테이너는 평문입니다: MQTT 1883, HTTP 8080, WebSocket 8083. MQTT TLS(8883)와
+대시보드 HTTPS/WSS(8084)는 명시적으로 켭니다:
+
+```bash
+docker run -d --name nextmqtt \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
+  -v /path/to/certs:/certs:ro \
+  -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
+  ghcr.io/cn-cam/next-mqtt:latest
+```
+
+PEM은 별도 개인 키를 쓰고, PFX는 `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD`와
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD`를 사용합니다. 컨테이너는 UID 10001로
+실행되므로 인증서와 키를 읽을 수 있어야 합니다. 접속 주소는
+`mqtts://localhost:8883`, `https://localhost:8084/`, `wss://localhost:8084/mqtt`입니다.
+인증서 형식, 자체 서명 테스트, 리버스 프록시는
+[docs/ko/tls.md](docs/ko/tls.md)를 참고하십시오.
+
+자주 쓰는 환경 변수:
+
+| 변수 | 용도 |
+| --- | --- |
+| `NEXTMQTT_ADMIN_PASSWORD` | 대시보드 관리자 비밀번호 |
+| `NEXTMQTT_ADMIN_TOKEN_SECRET` | 클러스터가 공유하는 토큰 서명 키 |
+| `NEXTMQTT_ALLOW_ANONYMOUS` | 자격 증명 없는 연결 허용 |
+| `NEXTMQTT_SERVER__TLS__ENABLED` | MQTT TLS 리스너 시작 |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEPATH` | MQTT 인증서(PEM 또는 PFX) |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH` | PEM 개인 키 |
+| `NEXTMQTT_SERVER__HTTP__TLSPORT` | HTTPS/WSS 포트(보통 8084) |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH` | 대시보드 인증서 |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH` | 대시보드 PEM 개인 키 |
+| `NEXTMQTT_KAFKA_ENABLED` / `NEXTMQTT_RABBIT_ENABLED` | 선택적 아웃바운드 브리지 |
+
+저장소와 속도 제한을 포함한 전체 목록은
+[docs/ko/configuration.md](docs/ko/configuration.md)에 있습니다.
+
 <http://localhost:8080>을 열고 `admin`과 설정한 비밀번호로 로그인합니다. MQTT
 클라이언트는 `mqtt://localhost:1883`에 연결합니다.
 

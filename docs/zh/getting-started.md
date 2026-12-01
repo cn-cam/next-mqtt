@@ -31,6 +31,9 @@ docker pull oooooooooocam/next-mqtt:latest
 
 浏览器打开 <http://localhost:8080>，使用 `admin` 与上面的密码登录。
 
+默认明文启动。MQTT TLS（8883）与控制台 HTTPS/WSS（8084）的证书挂载和环境变量见
+[TLS](/zh/tls)。
+
 ::: warning 开发默认值
 默认配置允许匿名 MQTT 客户端与宽松的 ACL，便于快速验证。对公网暴露
 1883/8080 之前请务必加固：

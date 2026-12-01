@@ -99,6 +99,47 @@ docker run -d --name nextmqtt \
   oooooooooocam/next-mqtt:latest
 ```
 
+默认容器使用明文：MQTT 1883、HTTP 8080、WebSocket 8083。MQTT TLS（8883）与控制台
+HTTPS/WSS（8084）需要显式开启：
+
+```bash
+docker run -d --name nextmqtt \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
+  -v /path/to/certs:/certs:ro \
+  -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
+  ghcr.io/cn-cam/next-mqtt:latest
+```
+
+PEM 使用独立私钥；PFX 则改用 `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` 与
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD`。容器以 UID 10001 运行，证书和私钥必须
+可读。连接地址为 `mqtts://localhost:8883`、`https://localhost:8084/` 与
+`wss://localhost:8084/mqtt`。证书格式、自签测试与反向代理见
+[docs/zh/tls.md](docs/zh/tls.md)。
+
+常见环境变量：
+
+| 变量 | 用途 |
+| --- | --- |
+| `NEXTMQTT_ADMIN_PASSWORD` | 控制台管理员密码 |
+| `NEXTMQTT_ADMIN_TOKEN_SECRET` | 稳定的令牌签名密钥，集群节点需一致 |
+| `NEXTMQTT_ALLOW_ANONYMOUS` | 是否允许无凭据客户端 |
+| `NEXTMQTT_SERVER__TLS__ENABLED` | 启动 MQTT TLS 监听器 |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEPATH` | MQTT 证书（PEM 或 PFX） |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH` | PEM 私钥 |
+| `NEXTMQTT_SERVER__HTTP__TLSPORT` | HTTPS/WSS 端口，通常为 8084 |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH` | 控制台证书 |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH` | 控制台 PEM 私钥 |
+| `NEXTMQTT_KAFKA_ENABLED` / `NEXTMQTT_RABBIT_ENABLED` | 可选出站桥接 |
+
+完整列表（含存储与限流）见 [docs/zh/configuration.md](docs/zh/configuration.md)。
+
 打开 <http://localhost:8080>，用 `admin` 和你设置的密码登录。MQTT 客户端连接
 `mqtt://localhost:1883`。
 

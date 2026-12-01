@@ -104,6 +104,49 @@ docker run -d --name nextmqtt \
   oooooooooocam/next-mqtt:latest
 ```
 
+既定のコンテナは平文です：MQTT 1883、HTTP 8080、WebSocket 8083。MQTT TLS（8883）と
+ダッシュボード HTTPS/WSS（8084）は明示的に有効化します：
+
+```bash
+docker run -d --name nextmqtt \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
+  -v /path/to/certs:/certs:ro \
+  -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
+  ghcr.io/cn-cam/next-mqtt:latest
+```
+
+PEM は別の秘密鍵を使い、PFX の場合は `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` と
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD` を使います。コンテナは UID 10001 で動く
+ため、証明書と鍵は読み取り可能にしてください。接続先は
+`mqtts://localhost:8883`、`https://localhost:8084/`、`wss://localhost:8084/mqtt` です。
+証明書形式、自己署名テスト、リバースプロキシは
+[docs/ja/tls.md](docs/ja/tls.md) を参照してください。
+
+よく使う環境変数：
+
+| 変数 | 用途 |
+| --- | --- |
+| `NEXTMQTT_ADMIN_PASSWORD` | ダッシュボード管理者パスワード |
+| `NEXTMQTT_ADMIN_TOKEN_SECRET` | クラスタで共有するトークン署名鍵 |
+| `NEXTMQTT_ALLOW_ANONYMOUS` | 資格情報なしの接続を許可 |
+| `NEXTMQTT_SERVER__TLS__ENABLED` | MQTT TLS リスナーを開始 |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEPATH` | MQTT 証明書（PEM または PFX） |
+| `NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH` | PEM 秘密鍵 |
+| `NEXTMQTT_SERVER__HTTP__TLSPORT` | HTTPS/WSS ポート（通常 8084） |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH` | ダッシュボード証明書 |
+| `NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH` | ダッシュボードの PEM 秘密鍵 |
+| `NEXTMQTT_KAFKA_ENABLED` / `NEXTMQTT_RABBIT_ENABLED` | 任意の送信ブリッジ |
+
+ストレージやレート制限を含む完全な一覧は
+[docs/ja/configuration.md](docs/ja/configuration.md) にあります。
+
 <http://localhost:8080> を開き、`admin` と設定したパスワードでサインインします。
 MQTT クライアントは `mqtt://localhost:1883` に接続します。
 

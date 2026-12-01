@@ -31,6 +31,8 @@ docker pull oooooooooocam/next-mqtt:latest
 
 <http://localhost:8080> を開き、渡したパスワードで `admin` としてサインインします。
 ダッシュボードはブローカー自身が配信するため、別の Web サーバーは不要です。
+既定では平文で起動します。8883 の MQTT TLS と 8084 のダッシュボード HTTPS/WSS は
+[TLS](/ja/tls) を参照してください。
 
 ::: warning 開発用の既定値
 同梱の設定はクイックスタートが動くように匿名 MQTT と緩い ACL を許可しています。

@@ -117,16 +117,23 @@ server {
 
 ```bash
 docker run -d --name nextmqtt \
-  -p 1883:1883 -p 8883:8883 -p 8080:8080 \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
   -v "$PWD/certs:/certs:ro" \
-  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pfx \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD=change-me \
   -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
   ghcr.io/cn-cam/next-mqtt:latest
 ```
 
-镜像以 UID 10001 运行，确保证书可读。
+这样同时启用 8883 的 MQTT TLS 与 8084 的控制台 HTTPS/WSS。使用 PFX 时，把两个私钥路径
+换成 `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` 与
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD`。镜像以 UID/GID 10001 运行，确保证书文件
+可读。
 
 ## Kubernetes
 
@@ -158,6 +165,11 @@ spec:
 
 PEM 加载器会查找 `tls.crt` 同目录的 `tls.key`，与 `kubectl create secret tls`
 生成的文件布局一致。
+
+控制台 HTTPS/WSS 使用同一个 Secret，并增加
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/tls.crt` 与
+`NEXTMQTT_SERVER__HTTP__TLSPORT=8084`，同时在 HTTP Service 暴露容器端口 8084；也可以
+改由 Ingress 终止 TLS。
 
 ## 排错
 

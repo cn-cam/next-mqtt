@@ -62,6 +62,9 @@ docker run -d --name nextmqtt \
 | 8083 | MQTT WebSocket |
 | 8084 | HTTPS/WSS（需证书） |
 
+MQTT TLS 与控制台 HTTPS 只有在配置证书与 `Server:Tls` / `Server:Http` 后才会开启；
+环境变量与挂载方式见 [TLS](/zh/tls)。
+
 ## Docker Compose
 
 ### 单节点

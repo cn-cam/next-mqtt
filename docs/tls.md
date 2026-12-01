@@ -130,16 +130,24 @@ Mount certificates read-only:
 
 ```bash
 docker run -d --name nextmqtt \
-  -p 1883:1883 -p 8883:8883 -p 8080:8080 \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
   -v "$PWD/certs:/certs:ro" \
-  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pfx \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD=change-me \
   -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
   ghcr.io/cn-cam/next-mqtt:latest
 ```
 
-The image runs as UID/GID 10001; make sure the certificate files are readable.
+This enables both raw MQTT TLS on 8883 and dashboard HTTPS/WSS on 8084. For a
+PFX, replace the two key paths with
+`NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` and
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD`. The image runs as UID/GID 10001;
+make sure the certificate files are readable.
 
 ## Kubernetes
 
@@ -173,6 +181,11 @@ spec:
 
 The PEM loader looks for `tls.key` next to `tls.crt`, which matches the files
 created by `kubectl create secret tls`.
+
+For dashboard HTTPS/WSS, mount the same Secret and add
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/tls.crt` plus
+`NEXTMQTT_SERVER__HTTP__TLSPORT=8084`; expose container port 8084 in the HTTP
+Service, or terminate TLS at the Ingress instead.
 
 ## Troubleshooting
 

@@ -66,6 +66,9 @@ docker run -d --name nextmqtt \
 | 8083 | MQTT WebSocket |
 | 8084 | HTTPS/WSS（`Server:Http:CertificatePath` で有効化） |
 
+MQTT TLS とダッシュボード HTTPS は、証明書と `Server:Tls` / `Server:Http` の設定が
+入るまで無効です。環境変数とマウントは [TLS](/ja/tls) を参照してください。
+
 ## Docker Compose
 
 ### 単体ノード

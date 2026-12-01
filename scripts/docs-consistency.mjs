@@ -82,31 +82,30 @@ if (violations.length > 0) {
 }
 
 // The README quick starts are copied into several files; a missing or extra
-// published port is easy to miss in review. Compare every docker run block.
+// published port is easy to miss in review. Compare the two registry examples
+// in every README; the optional TLS example intentionally publishes more ports.
 const readmes = readdirSync(root).filter((name) => /^README.*\.md$/.test(name)).sort()
 let expectedPorts = null
 
 for (const page of readmes) {
   const text = readFileSync(join(root, page), 'utf8')
-  const blocks = text.matchAll(/```bash\r?\n([\s\S]*?)```/g)
+  const blocks = [...text.matchAll(/```bash\r?\n([\s\S]*?)```/g)]
+    .filter((block) => block[1].includes('docker run'))
+    .map((block) => [...block[1].matchAll(/-p\s+(\d+):/g)].map((match) => match[1]).sort())
 
-  for (const block of blocks) {
-    if (!block[1].includes('docker run')) {
-      continue
-    }
+  if (blocks.length < 2) {
+    violations.push(`${page}: expected GHCR and Docker Hub docker run examples`)
+    continue
+  }
 
-    const ports = [...block[1].matchAll(/-p\s+(\d+):/g)]
-      .map((match) => match[1])
-      .sort()
+  if (blocks[0].join(',') !== blocks[1].join(',')) {
+    violations.push(`${page}: registry examples publish ${blocks[0].join(', ')} and ${blocks[1].join(', ')}`)
+  }
 
-    if (expectedPorts === null) {
-      expectedPorts = ports
-      continue
-    }
-
-    if (ports.join(',') !== expectedPorts.join(',')) {
-      violations.push(`${page}: docker run publishes ${ports.join(', ') || 'no ports'}; expected ${expectedPorts.join(', ')}`)
-    }
+  if (expectedPorts === null) {
+    expectedPorts = blocks[0]
+  } else if (blocks[0].join(',') !== expectedPorts.join(',')) {
+    violations.push(`${page}: quick start publishes ${blocks[0].join(', ') || 'no ports'}; expected ${expectedPorts.join(', ')}`)
   }
 }
 

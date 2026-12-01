@@ -30,7 +30,8 @@ docker pull oooooooooocam/next-mqtt:latest
 ```
 
 <http://localhost:8080>을 열고 지정한 비밀번호로 `admin`에 로그인합니다. 대시보드는
-브로커가 직접 제공하므로 별도 웹 서버가 필요하지 않습니다.
+브로커가 직접 제공하므로 별도 웹 서버가 필요하지 않습니다. 기본은 평문이며 8883의
+MQTT TLS와 8084의 대시보드 HTTPS/WSS는 [TLS](/ko/tls)를 참고하십시오.
 
 ::: warning 개발용 기본값
 동봉된 설정은 빠른 시작이 되도록 익명 MQTT와 느슨한 ACL을 허용합니다. 포트 1883이나

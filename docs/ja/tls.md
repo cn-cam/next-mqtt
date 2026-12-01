@@ -114,16 +114,23 @@ Upgrade の許可、keep-alive より長い read timeout、`/internal/cluster/*`
 
 ```bash
 docker run -d --name nextmqtt \
-  -p 1883:1883 -p 8883:8883 -p 8080:8080 \
+  -p 1883:1883 -p 8883:8883 \
+  -p 8080:8080 -p 8083:8083 -p 8084:8084 \
   -v "$PWD/certs:/certs:ro" \
-  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pfx \
-  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD=change-me \
   -e NEXTMQTT_ADMIN_PASSWORD='change-me-now' \
+  -e NEXTMQTT_SERVER__TLS__ENABLED=true \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__TLS__CERTIFICATEKEYPATH=/certs/server.key \
+  -e NEXTMQTT_SERVER__HTTP__TLSPORT=8084 \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/server.pem \
+  -e NEXTMQTT_SERVER__HTTP__CERTIFICATEKEYPATH=/certs/server.key \
   ghcr.io/cn-cam/next-mqtt:latest
 ```
 
-UID 10001 で動作するため、証明書の読み取り権限を確認してください。
+これで 8883 の MQTT TLS と 8084 のダッシュボード HTTPS/WSS を同時に有効にします。
+PFX の場合は 2 つの鍵パスを `NEXTMQTT_SERVER__TLS__CERTIFICATEPASSWORD` と
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPASSWORD` に置き換えます。イメージは UID/GID 10001
+で動くため、証明書ファイルを読み取り可能にしてください。
 
 ## Kubernetes
 
@@ -155,6 +162,11 @@ spec:
 
 PEM ローダーは `tls.crt` の隣の `tls.key` を探します。これは
 `kubectl create secret tls` が作るファイル構成と同じです。
+
+ダッシュボード HTTPS/WSS では同じ Secret をマウントし、
+`NEXTMQTT_SERVER__HTTP__CERTIFICATEPATH=/certs/tls.crt` と
+`NEXTMQTT_SERVER__HTTP__TLSPORT=8084` を追加し、HTTP Service でコンテナポート 8084 を
+公開します。Ingress で TLS を終端しても構いません。
 
 ## トラブルシューティング
 
