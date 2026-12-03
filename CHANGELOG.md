@@ -5,6 +5,28 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.37.0] - 2026-12-03
+
+### Added
+
+- Dashboard **System → ACL** editor with default policy, ordered rules, effect,
+  action, topic filter, username/client-id globs and move up/down controls.
+- `GET /api/v1/acl` and `PUT /api/v1/acl` for an atomic read/replace of the
+  whole ACL document.
+- File-backed ACL store with a memory mode (`Storage:Acl`), versioned JSON,
+  atomic replacement and a live authorizer snapshot.
+- Cluster propagation of ACL changes and first-join recovery from a live peer.
+- ADR 0015 and English, Chinese, Japanese and Korean documentation for the ACL
+  API, storage, deployment settings and plugin precedence.
+
+### Changed
+
+- ACL rules apply to the next publish or subscribe check without restarting the
+  broker. `Acl:DefaultPolicy` and `Acl:Rules` seed the store only on first
+  creation.
+- The built-in authorizer accepts up to 1,000 rules; a custom plugin authorizer
+  still takes precedence while it is loaded.
+
 ## [0.36.0] - 2026-12-03
 
 ### Added
@@ -942,7 +964,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.0
 [0.36.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.36.0
 [0.35.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.35.0
 [0.34.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.1

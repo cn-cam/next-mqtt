@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.36.0 (2026-12-03). It records what was
+Verification snapshot for NextMQTT 0.37.0 (2026-12-03). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -22,6 +22,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P9b | 0.34.1 | Offline restored sessions report `lastSeen` as `connectedAt` | Complete |
 | P10 | 0.35.0 | Compose, Helm and Kustomize parity for single/cluster and Kafka/Rabbit | Complete |
 | P11 | 0.36.0 | Dashboard-managed MQTT accounts with a file-backed store and cluster sync | Complete |
+| P12 | 0.37.0 | Dashboard-managed ACL rules with a live snapshot and cluster sync | Complete |
 
 ## Automated checks
 
@@ -29,23 +30,23 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 147 passed |
+| Broker tests | 155 passed |
 | Server tests | 55 passed |
-| Total | 265 passed, 0 failed |
-| Line coverage gate | Passed (66.3% overall) |
+| Total | 273 passed, 0 failed |
+| Line coverage gate | Passed (64.8% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |
 | Documentation build (four locales) | Passed |
 | Documentation coverage, structure and i18n | Passed |
-| API surface parity (23 endpoints) | Passed |
+| API surface parity (25 endpoints) | Passed |
 | Compliance scan | Passed |
 
 ## Cross-node verification
 
 Transport checks used the three-node Compose stack on one host with broker
-image `0.35.0`; account synchronization was checked on a two-node `0.36.0`
-cluster:
+image `0.35.0`; account and ACL synchronization were checked on two-node
+`0.36.0` and `0.37.0` clusters:
 
 | Test | Result |
 | --- | --- |
@@ -54,6 +55,7 @@ cluster:
 | Session handover across nodes, 25 queued messages | 25 / 25 |
 | 1,000 QoS 1 messages through the TCP data link | 1,000 / 1,000 |
 | Account push and empty-node recovery (two nodes) | 2 / 2 accounts on both nodes |
+| ACL push and empty-node recovery (two nodes) | 2 / 2 rules on both nodes |
 
 ## Known limitations
 
