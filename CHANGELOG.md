@@ -5,6 +5,28 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.36.0] - 2026-12-03
+
+### Added
+
+- Dashboard **System → Users** management for MQTT username/password accounts,
+  with `GET`, `POST`, `PUT` and `DELETE` under `/api/v1/users`.
+- A file-backed user store with a memory mode (`Storage:Users`), versioned JSON,
+  atomic replacement and PBKDF2-SHA256 hashes. `Authentication:Users` seeds the
+  store only when it is first created.
+- Cluster propagation of account changes over the signed channel, plus recovery
+  from a live peer when a node starts with an empty account file.
+- ADR 0014 and English, Chinese, Japanese and Korean documentation for the
+  account API, storage options, Compose, Helm and Kustomize settings.
+
+### Changed
+
+- MQTT over TCP, WebSocket and TLS now share the dashboard-managed accounts.
+  Password changes apply to the next CONNECT without restarting the broker.
+- Kubernetes notes call out that the default `emptyDir` data volume recovers
+  accounts from a live peer but needs a persistent volume to survive losing the
+  whole cluster.
+
 ## [0.35.0] - 2026-12-01
 
 ### Added
@@ -920,7 +942,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.36.0
 [0.35.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.35.0
 [0.34.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.1
 [0.34.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.34.0
