@@ -31,9 +31,9 @@ live on the [Benchmarks](/benchmarks) page.
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
 | Broker tests | 156 passed |
-| Server tests | 60 passed |
-| Total | 279 passed, 0 failed |
-| Line coverage gate | Passed (66.2% overall) |
+| Server tests | 63 passed |
+| Total | 282 passed, 0 failed |
+| Line coverage gate | Passed (72.7% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |
@@ -41,6 +41,9 @@ live on the [Benchmarks](/benchmarks) page.
 | Documentation coverage, structure and i18n | Passed |
 | API surface parity (25 endpoints) | Passed |
 | Compliance scan | Passed |
+
+The browsable line-coverage report is published at
+[cn-cam.github.io/next-mqtt/coverage](https://cn-cam.github.io/next-mqtt/coverage/).
 
 ## Cross-node verification
 
@@ -64,9 +67,10 @@ image `0.35.0`; account and ACL synchronization were checked on two-node
   failure.
 - The TCP data link authenticates peers with the cluster secret but does not
   encrypt frames. Keep `Cluster:DataPort` on a private network or tunnel.
-- A failed data-link connection is retried on the next batch without a backoff
-  timer; while a peer is down, batches are dropped and counted in
-  `PublishesDropped`.
+- A failed data-link batch is retried with exponential backoff up to 30
+  seconds. While a peer stays unavailable, the bounded peer queue fills and new
+  messages are dropped and counted in `PublishesDropped`; the in-flight batch is
+  retained rather than discarded immediately.
 - Forwarded batches still carry JSON with base64 payloads; a compact binary
   encoding is future work.
 - Shared QoS 0 frames apply only when the message has no MQTT 5 properties and

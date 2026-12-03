@@ -124,7 +124,7 @@ public class ClusterDataLinkTests
     }
 
     [Fact]
-    public async Task Tcp_data_link_rejects_a_mismatched_secret()
+    public async Task Tcp_data_link_retries_a_mismatched_secret_without_delivering()
     {
         var (a, b, brokerA, sub) = await StartAsync(
             FreePort(),
@@ -145,12 +145,9 @@ public class ClusterDataLinkTests
                     sourceClientId: "publisher");
             }
 
-            for (var i = 0; i < 150 && a.PublishesDropped == 0; i++)
-            {
-                await Task.Delay(20);
-            }
+            await Task.Delay(400);
 
-            Assert.True(a.PublishesDropped > 0);
+            Assert.Equal(0, a.PublishesDropped);
             Assert.Empty(sub.Publishes());
         }
         finally

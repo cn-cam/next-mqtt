@@ -751,6 +751,10 @@ over its node id and a timestamp; after that, batches are framed and sent withou
 a per-batch response. The port only needs to be reachable between nodes. Set
 `DataPort` to 0 to keep forwarding over signed HTTP batches instead.
 
+Failed batches retry with exponential backoff up to 30 seconds. If a peer remains
+unavailable, the bounded queue drops new messages and counts them in
+`PublishesDropped`.
+
 When clustering is enabled, `AdvertiseUrl` must be reachable from peers and
 `Secret` must be at least 16 characters. See [Clustering](/clustering).
 

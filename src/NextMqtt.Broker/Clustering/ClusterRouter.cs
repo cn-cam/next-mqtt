@@ -1539,18 +1539,28 @@ public sealed class ClusterRouter : IClusterRouter
                     continue;
                 }
 
-                try
+                var retryDelay = TimeSpan.FromMilliseconds(250);
+
+                while (true)
                 {
-                    await SendBatchAsync(queue.Url, queue.DataPort, batch, cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    RecordDrop(batch.Count);
-                    _logger.LogDebug(ex, "Forward batch to {Url} failed", queue.Url);
+                    try
+                    {
+                        if (await SendBatchAsync(queue.Url, queue.DataPort, batch, cancellationToken).ConfigureAwait(false))
+                        {
+                            break;
+                        }
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Forward batch to {Url} failed", queue.Url);
+                    }
+
+                    await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
+                    retryDelay = TimeSpan.FromMilliseconds(Math.Min(retryDelay.TotalMilliseconds * 2, 30_000));
                 }
             }
         }
@@ -1564,13 +1574,17 @@ public sealed class ClusterRouter : IClusterRouter
         }
     }
 
-    /// <summary>Posts one batch and counts the messages the peer processed.</summary>
-    /// <remarks>整批失败时按条数计入丢弃；对端逐条去重，重复消息仍算已处理。</remarks>
+    /// <summary>Posts one batch and reports whether the peer accepted it.</summary>
+    /// <remarks>
+    /// 失败时返回 false，让队列泵按指数退避重试当前批次；对端逐条去重，
+    /// 重复消息仍算已处理。队列满时仍会丢弃新消息并计数，保持内存有界。
+    /// </remarks>
     /// <param name="url">Peer base URL.</param>
     /// <param name="dataPort">TCP data-link port; zero uses HTTP.</param>
     /// <param name="batch">Messages to send together.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    private async Task SendBatchAsync(
+    /// <returns>True when the peer accepted the batch.</returns>
+    private async Task<bool> SendBatchAsync(
         string url,
         int dataPort,
         List<ClusterPublishMessage> batch,
@@ -1583,8 +1597,7 @@ public sealed class ClusterRouter : IClusterRouter
 
             if (link is null)
             {
-                RecordDrop(batch.Count);
-                return;
+                return false;
             }
 
             try
@@ -1592,6 +1605,7 @@ public sealed class ClusterRouter : IClusterRouter
                 var payload = JsonSerializer.SerializeToUtf8Bytes(batch, ClusterJson.Options);
                 await link.SendBatchAsync(payload, cancellationToken).ConfigureAwait(false);
                 Interlocked.Add(ref _publishesSent, batch.Count);
+                return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -1601,11 +1615,9 @@ public sealed class ClusterRouter : IClusterRouter
             {
                 _links.TryRemove(key, out _);
                 link.Dispose();
-                RecordDrop(batch.Count);
                 _logger.LogDebug(ex, "Cluster data link to {Url} failed", url);
+                return false;
             }
-
-            return;
         }
 
         var response = await PostAsync<List<ClusterPublishMessage>, ClusterPublishBatchResponse>(
@@ -1616,11 +1628,11 @@ public sealed class ClusterRouter : IClusterRouter
 
         if (response is null)
         {
-            RecordDrop(batch.Count);
-            return;
+            return false;
         }
 
         Interlocked.Add(ref _publishesSent, response.Applied + response.Skipped);
+        return true;
     }
 
     /// <summary>Returns a live data link to a peer, connecting on first use.</summary>

@@ -691,6 +691,9 @@ printf '%s' 'my-api-key' | sha256sum
 节点 ID 与时间戳做 HMAC-SHA256 握手；之后批次按帧发送，不再逐批等待响应。该端口只需
 在节点之间可达。把 `DataPort` 设为 0 可退回签名 HTTP 批量转发。
 
+失败批次按指数退避重试，最长 30 秒。对端持续不可用时，有界队列会丢弃新消息并计入
+`PublishesDropped`。
+
 启用集群时 `AdvertiseUrl` 必须能被其他节点访问，`Secret` 至少 16 个字符。详见
 [集群](/zh/clustering)。
 

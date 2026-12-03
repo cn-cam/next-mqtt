@@ -12,6 +12,8 @@
 | xunit.runner.visualstudio | 3.1.x | Apache-2.0 | 仅测试 |
 | Microsoft.NET.Test.Sdk | 18.x | MIT | 仅测试 |
 | coverlet.collector | 10.x | MIT | 仅测试 |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.x | MIT | 仅测试 |
+| dotnet-reportgenerator-globaltool | 5.6.x | Apache-2.0 | 覆盖率报告生成 |
 | Vue | 3.5.x | MIT | 控制台 |
 | Vue Router | 4.x | MIT | 控制台 |
 | Pinia | 3.x | MIT | 控制台 |

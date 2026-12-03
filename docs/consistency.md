@@ -26,7 +26,7 @@ the implementation provides. Replication and routing mechanics are described in
 | Retained messages | Eventually consistent, last write wins | Ordering uses the origin timestamp; concurrent writes converge to one value |
 | Subscription propagation | Eventually consistent | Filters are advertised on the next heartbeat; a publish in that window can miss a peer |
 | Shared subscriptions | One owner per message, at least once | The owner is chosen from `(messageId, group)`; failover can duplicate |
-| Remote publish forwarding | At most once under failure | A failed batch is dropped and counted in `PublishesDropped`; message-id dedup suppresses duplicates that do arrive |
+| Remote publish forwarding | At most once after queue overflow | A failed batch retries with exponential backoff; if the bounded peer queue fills before recovery, new messages are dropped and counted in `PublishesDropped`; message-id dedup suppresses duplicates that do arrive |
 | Duplicate suppression | Best effort, bounded | The seen-message cache is pruned after ten minutes and under memory pressure |
 | Admin configuration | Local only | Not replicated; each node reads its own configuration |
 
