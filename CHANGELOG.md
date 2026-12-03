@@ -5,6 +5,18 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.37.2] - 2026-12-03
+
+### Fixed
+
+- `MqttBroker.StopAsync` is idempotent and shares one stop task. Calling it
+  again after dispose no longer throws `ObjectDisposedException` from the
+  lifetime token source.
+
+### Changed
+
+- Added a shutdown lifecycle regression test; total tests are now 283.
+
 ## [0.37.1] - 2026-12-03
 
 ### Fixed
@@ -985,7 +997,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.37.1...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.37.2...HEAD
+[0.37.2]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.2
 [0.37.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.1
 [0.37.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.0
 [0.36.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.36.0
