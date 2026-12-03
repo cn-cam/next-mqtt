@@ -118,7 +118,7 @@ ACL 규칙은 `Acl` 아래에 둡니다:
 
 - 규칙은 순서대로 평가되며, 액션과 ID glob이 맞는 첫 규칙이 결정합니다.
 - `Action`은 `Publish`, `Subscribe`, `Both` 중 하나입니다.
-- `Username`과 `ClientId`는 `*`, `?` glob을 받습니다. 생략하면 모든 값입니다.
+- `Username`과 `ClientId`는 `*`, `?` glob을 받습니다. 생략하거나 `*`를 쓰면 익명 클라이언트를 포함한 모든 값입니다.
 - `Topic`은 `${username}`과 `${clientid}`를 치환합니다.
 - 어떤 규칙도 맞지 않으면 `DefaultPolicy`가 적용됩니다.
 

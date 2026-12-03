@@ -173,7 +173,7 @@ const en: Record<string, string> = {
   'retained.emptyHint': 'Publish a message with the retain flag to see it here.',
 
   'publish.title': 'Publish',
-  'publish.subtitle': 'Inject a message through the broker, exactly as a client would.',
+  'publish.subtitle': 'Inject a message through the broker administrative publish path.',
   'publish.topic': 'Topic',
   'publish.topicPlaceholder': 'devices/device-1/command',
   'publish.payload': 'Payload',
@@ -192,7 +192,7 @@ const en: Record<string, string> = {
   'publish.history': 'Recent publishes',
   'publish.noHistory': 'Messages you publish here will appear in this list.',
   'publish.at': 'at',
-  'publish.note': 'Publishing is performed by the broker itself, so ACL rules apply to administrative actions only.',
+  'publish.note': 'Administrative publish bypasses MQTT client ACL checks. Use the debugger or a real MQTT client to test ACL rules.',
 
   'cluster.title': 'Cluster',
   'cluster.subtitle': 'Membership, health and routing topology.',
@@ -429,7 +429,7 @@ const en: Record<string, string> = {
   'acl.invalidTopic': 'Rule {index} needs a topic filter.',
   'acl.emptyTitle': 'No ACL rules',
   'acl.emptyHint': 'The default policy applies to every client until you add a rule.',
-  'acl.note': 'Rules are evaluated from top to bottom. Use ${username} and ${clientid} in the topic filter; username and client id accept * and ? globs. Changes apply to the next authorization check without a restart.',
+  'acl.note': 'Rules are evaluated from top to bottom. Use ${username} and ${clientid} in the topic filter; username and client id accept * and ? globs. Changes apply without a restart, and existing subscriptions that no longer match are removed.',
 }
 
 const zh: Record<string, string> = {
@@ -603,7 +603,7 @@ const zh: Record<string, string> = {
   'retained.emptyHint': '发布一条带 retain 标志的消息后会显示在这里。',
 
   'publish.title': '发布',
-  'publish.subtitle': '像普通客户端一样，通过 Broker 注入一条消息。',
+  'publish.subtitle': '通过 Broker 的管理发布路径注入消息。',
   'publish.topic': '主题',
   'publish.topicPlaceholder': 'devices/device-1/command',
   'publish.payload': '负载',
@@ -622,7 +622,7 @@ const zh: Record<string, string> = {
   'publish.history': '最近发布',
   'publish.noHistory': '在这里发布的消息会出现在此列表。',
   'publish.at': '时间',
-  'publish.note': '发布由 Broker 自身执行，因此 ACL 规则仅约束普通客户端行为。',
+  'publish.note': '管理端发布绕过 MQTT 客户端 ACL 检查。请使用调试器或真实 MQTT 客户端验证 ACL。',
 
   'cluster.title': '集群',
   'cluster.subtitle': '成员、健康状态与路由拓扑。',
@@ -859,7 +859,7 @@ const zh: Record<string, string> = {
   'acl.invalidTopic': '第 {index} 条规则需要填写主题过滤器。',
   'acl.emptyTitle': '还没有 ACL 规则',
   'acl.emptyHint': '在添加规则之前，所有客户端都适用默认策略。',
-  'acl.note': '规则从上到下求值。主题过滤器支持 ${username} 和 ${clientid}；用户名与客户端 ID 支持 *、? 通配符。修改会在下一次授权检查时生效，无需重启。',
+  'acl.note': '规则从上到下求值。主题过滤器支持 ${username} 和 ${clientid}；用户名与客户端 ID 支持 *、? 通配符。修改无需重启即可生效，不再匹配的已有订阅会被移除。',
 }
 
 const tables: Record<Locale, Record<string, string>> = { en, zh }

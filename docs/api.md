@@ -253,6 +253,9 @@ is `publish`, `subscribe` or `both`, and the topic supports `${username}` and
 `${clientid}`. Username and client id accept `*` and `?` globs. A maximum of
 1,000 rules is accepted.
 
+A `*` identity glob also matches anonymous clients. Replacing the rules rechecks
+stored subscriptions and removes those no longer allowed.
+
 The document is stored in `Storage:Acl:Path` (default `data/acl.json`) and the
 authorizer reads the latest snapshot on every check, so changes apply without a
 restart. In a cluster the node that handled the change pushes the full rule set

@@ -30,7 +30,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 Available tags:
 
 - `latest` — newest stable build from `main`
-- `0.37.2`, `0.37` — release tags
+- `0.37.3`, `0.37` — release tags
 - `sha-<commit>` — immutable commit builds
 
 Platforms: `linux/amd64`, `linux/arm64`.
@@ -235,7 +235,7 @@ helm install nextmqtt deploy/helm/next-mqtt \
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.37.2
+  --set image.tag=0.37.3
 ```
 
 Rolling restarts keep persistent sessions when the file stores are mounted and

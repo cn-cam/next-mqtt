@@ -99,7 +99,7 @@ NEXTMQTT_ALLOW_ANONYMOUS=true
 
 - 规则按顺序匹配，首条命中生效。
 - `Action`：`Publish`、`Subscribe`、`Both`。
-- `Username` / `ClientId` 支持 `*`、`?` 通配。
+- `Username` / `ClientId` 支持 `*`、`?` 通配；省略或 `*` 表示任意，包括匿名客户端。
 - `Topic` 支持 `${username}`、`${clientid}`。
 - 没有规则命中时使用 `DefaultPolicy`（`Deny` 或 `Allow`）。
 

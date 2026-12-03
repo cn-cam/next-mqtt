@@ -122,7 +122,7 @@ authorization check without a restart.
 - Rules are ordered; the first rule whose action and identity globs match
   decides.
 - `Action` is `Publish`, `Subscribe` or `Both`.
-- `Username` and `ClientId` accept `*` and `?` globs; omitted means any.
+- `Username` and `ClientId` accept `*` and `?` globs; omitted or `*` means any, including anonymous clients.
 - `Topic` supports `${username}` and `${clientid}` substitution.
 - `DefaultPolicy` applies when no rule matches.
 

@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.37.2 (2026-12-03). It records what was
+Verification snapshot for NextMQTT 0.37.3 (2026-12-03). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -25,6 +25,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P12 | 0.37.0 | Dashboard-managed ACL rules with a live snapshot and cluster sync | Complete |
 | P13 | 0.37.1 | Cluster batch backoff and public coverage report | Complete |
 | P14 | 0.37.2 | Idempotent broker shutdown after dispose | Complete |
+| P15 | 0.37.3 | Anonymous `*` ACL matching and subscription reauthorization | Complete |
 
 ## Automated checks
 
@@ -32,10 +33,10 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 157 passed |
+| Broker tests | 159 passed |
 | Server tests | 63 passed |
-| Total | 283 passed, 0 failed |
-| Line coverage gate | Passed (72.7% overall) |
+| Total | 285 passed, 0 failed |
+| Line coverage gate | Passed (72.8% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |

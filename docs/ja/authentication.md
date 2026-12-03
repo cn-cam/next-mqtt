@@ -118,7 +118,7 @@ ACL ルールは `Acl` の下に置きます：
 
 - ルールは順序付きで、アクションと ID の glob が一致した最初のルールが決定します。
 - `Action` は `Publish`、`Subscribe`、`Both` のいずれかです。
-- `Username` と `ClientId` は `*` と `?` の glob を受け付けます。省略すると任意。
+- `Username` と `ClientId` は `*` と `?` の glob を受け付けます。省略または `*` は匿名クライアントを含む任意を意味します。
 - `Topic` は `${username}` と `${clientid}` を展開できます。
 - どのルールにも一致しない場合は `DefaultPolicy` が適用されます。
 
