@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using NextMqtt.Broker.Clustering;
 using NextMqtt.Broker.Diagnostics;
+using NextMqtt.Broker.Options;
+using NextMqtt.Broker.Security;
 using NextMqtt.Broker.Storage;
 using NextMqtt.Core.Protocol;
 
@@ -13,6 +15,8 @@ internal sealed class ClusterHttpNetwork : HttpMessageHandler
 {
     private readonly Dictionary<string, ClusterRouter> _nodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MqttBroker> _brokers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IUserStore> _users = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IAclRuleStore> _acl = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Hosts that should fail to resolve, simulating startup DNS gaps.</summary>
     public HashSet<string> UnresolvableHosts { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -21,6 +25,12 @@ internal sealed class ClusterHttpNetwork : HttpMessageHandler
 
     /// <summary>Registers the broker that answers session claims for a host.</summary>
     public void RegisterBroker(string host, MqttBroker broker) => _brokers[host] = broker;
+
+    /// <summary>Registers the account store that answers user snapshots for a host.</summary>
+    public void RegisterUsers(string host, IUserStore users) => _users[host] = users;
+
+    /// <summary>Registers the ACL store that answers ACL snapshots for a host.</summary>
+    public void RegisterAcl(string host, IAclRuleStore acl) => _acl[host] = acl;
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
@@ -62,6 +72,58 @@ internal sealed class ClusterHttpNetwork : HttpMessageHandler
             {
                 Content = new ByteArrayContent(json),
             };
+        }
+
+        if (path.EndsWith("/users/snapshot", StringComparison.Ordinal))
+        {
+            if (!_users.TryGetValue(host, out var users))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            var json = JsonSerializer.SerializeToUtf8Bytes(new ClusterUserSync(users.List()), ClusterJson.Options);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(json),
+            };
+        }
+
+        if (path.EndsWith("/users", StringComparison.Ordinal))
+        {
+            if (!_users.TryGetValue(host, out var users))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            var userSync = JsonSerializer.Deserialize<ClusterUserSync>(body, ClusterJson.Options)!;
+            users.ReplaceAll(userSync.Users);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+
+        if (path.EndsWith("/acl/snapshot", StringComparison.Ordinal))
+        {
+            if (!_acl.TryGetValue(host, out var acl))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            var json = JsonSerializer.SerializeToUtf8Bytes(new ClusterAclSync(acl.Current), ClusterJson.Options);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(json),
+            };
+        }
+
+        if (path.EndsWith("/acl", StringComparison.Ordinal))
+        {
+            if (!_acl.TryGetValue(host, out var acl))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            var aclSync = JsonSerializer.Deserialize<ClusterAclSync>(body, ClusterJson.Options)!;
+            acl.Replace(aclSync.Settings);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
         if (path.EndsWith("/publish/batch", StringComparison.Ordinal))
@@ -276,6 +338,101 @@ public class ClusterTests
             Assert.Equal("world"u8.ToArray(), publish.Payload);
             Assert.True(routerA.PublishesSent >= 1);
             Assert.True(routerB.PublishesReceived >= 1);
+        }
+        finally
+        {
+            await routerA.StopAsync();
+            await routerB.StopAsync();
+            http.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Users_and_acl_are_pushed_and_pulled_between_nodes()
+    {
+        const string secret = "cluster-test-secret-1234567890";
+
+        var network = new ClusterHttpNetwork();
+
+        var optionsA = new ClusterOptions
+        {
+            Enabled = true,
+            DataPort = 0,
+            NodeId = "node-a",
+            AdvertiseUrl = "http://node-a",
+            Secret = secret,
+            Seeds = ["http://node-b"],
+            HeartbeatSeconds = 1,
+            NodeTimeoutSeconds = 10,
+        };
+
+        var optionsB = new ClusterOptions
+        {
+            Enabled = true,
+            DataPort = 0,
+            NodeId = "node-b",
+            AdvertiseUrl = "http://node-b",
+            Secret = secret,
+            Seeds = ["http://node-a"],
+            HeartbeatSeconds = 1,
+            NodeTimeoutSeconds = 10,
+        };
+
+        var http = new HttpClient(network) { Timeout = TimeSpan.FromSeconds(5) };
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<ClusterRouter>.Instance;
+
+        var usersA = new UserStore(null, []);
+        usersA.Upsert(new UserAccount
+        {
+            Username = "device-1",
+            PasswordHash = PasswordHasher.Hash("device-password", 10_000),
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        });
+
+        var usersB = new UserStore(null, []);
+        var aclA = new AclStore(null, new AclOptions { DefaultPolicy = AclDefaultPolicy.Deny });
+        aclA.Replace(new AclSettings(
+            AclDefaultPolicy.Deny,
+            [new AclRule(AclEffect.Allow, AclAction.Both, "devices/#")]));
+
+        var aclB = new AclStore(null, new AclOptions { DefaultPolicy = AclDefaultPolicy.Allow });
+
+        var routerA = new ClusterRouter(optionsA, logger, http, usersA, aclA);
+        var routerB = new ClusterRouter(optionsB, logger, http, usersB, aclB);
+
+        network.Register("node-a", routerA);
+        network.Register("node-b", routerB);
+        network.RegisterUsers("node-a", usersA);
+        network.RegisterUsers("node-b", usersB);
+        network.RegisterAcl("node-a", aclA);
+        network.RegisterAcl("node-b", aclB);
+
+        await routerA.StartAsync();
+        await routerB.StartAsync();
+
+        try
+        {
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
+
+            while (DateTimeOffset.UtcNow < deadline
+                   && (usersB.List().Count == 0 || aclB.Current.Rules.Count == 0))
+            {
+                await Task.Delay(50);
+            }
+
+            Assert.Equal("device-1", Assert.Single(usersB.List()).Username);
+            Assert.Equal("devices/#", Assert.Single(aclB.Current.Rules).Topic);
+
+            usersB.ReplaceAll([]);
+            aclB.Replace(new AclSettings(AclDefaultPolicy.Allow, []));
+
+            await routerA.BroadcastUsersAsync(usersA.List());
+            await routerA.BroadcastAclAsync(aclA.Current);
+
+            Assert.Equal("device-1", Assert.Single(usersB.List()).Username);
+            Assert.Equal(AclDefaultPolicy.Deny, aclB.Current.DefaultPolicy);
+            Assert.Equal("devices/#", Assert.Single(aclB.Current.Rules).Topic);
         }
         finally
         {

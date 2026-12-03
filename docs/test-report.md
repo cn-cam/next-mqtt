@@ -30,10 +30,10 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 155 passed |
-| Server tests | 55 passed |
-| Total | 273 passed, 0 failed |
-| Line coverage gate | Passed (64.8% overall) |
+| Broker tests | 156 passed |
+| Server tests | 60 passed |
+| Total | 279 passed, 0 failed |
+| Line coverage gate | Passed (66.2% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |
