@@ -379,6 +379,7 @@ public sealed class StoreTopicAuthorizer : ITopicAuthorizer
     private readonly IAclRuleStore _store;
 
     /// <summary>Wraps the given store.</summary>
+    /// <remarks>只保存引用，不复制规则；每次检查都读取存储的当前快照。</remarks>
     /// <param name="store">Persistent ACL rule store.</param>
     public StoreTopicAuthorizer(IAclRuleStore store)
     {
@@ -387,12 +388,14 @@ public sealed class StoreTopicAuthorizer : ITopicAuthorizer
     }
 
     /// <summary>Delegates publish checks to the current snapshot.</summary>
+    /// <remarks>替换规则后，下一次调用立即使用新快照。</remarks>
     /// <param name="principal">Authenticated identity.</param>
     /// <param name="topic">Concrete topic name.</param>
     public bool CanPublish(ClientPrincipal principal, string topic)
         => _store.Authorizer.CanPublish(principal, topic);
 
     /// <summary>Delegates subscribe checks to the current snapshot.</summary>
+    /// <remarks>共享订阅前缀会先由内部授权器展开，再按当前规则判断。</remarks>
     /// <param name="principal">Authenticated identity.</param>
     /// <param name="filter">Requested filter.</param>
     public bool CanSubscribe(ClientPrincipal principal, string filter)
