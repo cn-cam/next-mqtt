@@ -29,7 +29,7 @@ docker pull ghcr.io/cn-cam/next-mqtt:latest
 사용 가능한 태그:
 
 - `latest` — `main`의 최신 안정 빌드
-- `0.37.0`, `0.36` — 릴리스 태그
+- `0.37.1`, `0.37` — 릴리스 태그
 - `sha-<commit>` — 변경되지 않는 커밋 빌드
 
 플랫폼: `linux/amd64`, `linux/arm64`.
@@ -228,7 +228,7 @@ helm install nextmqtt deploy/helm/next-mqtt \
 
 ```bash
 helm upgrade nextmqtt deploy/helm/next-mqtt -n nextmqtt --reuse-values \
-  --set image.tag=0.37.0
+  --set image.tag=0.37.1
 ```
 
 파일 저장소를 마운트하고 복제본이 최신이면 롤링 재시작 후에도 영속 세션이 남습니다.

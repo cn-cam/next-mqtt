@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.37.0 (2026-12-03). It records what was
+Verification snapshot for NextMQTT 0.37.1 (2026-12-03). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -23,6 +23,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P10 | 0.35.0 | Compose, Helm and Kustomize parity for single/cluster and Kafka/Rabbit | Complete |
 | P11 | 0.36.0 | Dashboard-managed MQTT accounts with a file-backed store and cluster sync | Complete |
 | P12 | 0.37.0 | Dashboard-managed ACL rules with a live snapshot and cluster sync | Complete |
+| P13 | 0.37.1 | Cluster batch backoff and public coverage report | Complete |
 
 ## Automated checks
 

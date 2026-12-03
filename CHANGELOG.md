@@ -5,6 +5,27 @@ All notable changes to NextMQTT are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.37.1] - 2026-12-03
+
+### Fixed
+
+- A failed cluster data-link batch is retried with exponential backoff up to
+  30 seconds instead of being dropped immediately. The in-flight batch is
+  retained while the bounded peer queue absorbs back-pressure.
+
+### Added
+
+- Management API integration tests cover dashboard authentication, ACL and user
+  CRUD.
+- A browsable HTML line-coverage report is generated on every Pages deployment
+  and published at `/coverage/`.
+
+### Changed
+
+- Line coverage is now 72.7% overall, with the Server assembly at 50.5%.
+- The legal notices list `Microsoft.AspNetCore.Mvc.Testing` and the
+  ReportGenerator coverage tool.
+
 ## [0.37.0] - 2026-12-03
 
 ### Added
@@ -964,7 +985,8 @@ reference in `docs/operations.md`; compare the two columns.
 - GitHub Actions for CI, CodeQL, releases and GitHub Pages.
 - Mechanical brand/trademark compliance scanner and repository policy.
 
-[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/cn-cam/next-mqtt/compare/v0.37.1...HEAD
+[0.37.1]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.1
 [0.37.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.37.0
 [0.36.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.36.0
 [0.35.0]: https://github.com/cn-cam/next-mqtt/releases/tag/v0.35.0
