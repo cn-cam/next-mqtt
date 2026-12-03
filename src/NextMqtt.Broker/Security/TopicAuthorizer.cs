@@ -138,6 +138,10 @@ public sealed class TopicAuthorizer : ITopicAuthorizer
             .Replace("${clientid}", principal.ClientId ?? string.Empty, StringComparison.Ordinal);
 
     /// <summary>A null pattern means no restriction on that field.</summary>
+    /// <remarks>
+    /// 匿名客户端的用户名为 null；用空字符串参与 glob 匹配，使 <c>*</c>
+    /// 表示“任意（包括匿名）”，而 <c>device-*</c> 仍不会匹配匿名。
+    /// </remarks>
     private static bool Matches(Regex? pattern, string? value)
     {
         if (pattern is null)
@@ -145,7 +149,7 @@ public sealed class TopicAuthorizer : ITopicAuthorizer
             return true;
         }
 
-        return value is not null && pattern.IsMatch(value);
+        return pattern.IsMatch(value ?? string.Empty);
     }
 
     /// <summary>Anchors * and ? into a case-sensitive regular expression.</summary>

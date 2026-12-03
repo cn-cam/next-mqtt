@@ -49,6 +49,31 @@ public class SecurityTests
     }
 
     [Fact]
+    public void Star_username_and_client_id_match_anonymous_clients()
+    {
+        var authorizer = new TopicAuthorizer(new AclOptions
+        {
+            DefaultPolicy = AclDefaultPolicy.Allow,
+            Rules =
+            [
+                new AclRuleOptions
+                {
+                    Effect = AclEffect.Deny,
+                    Action = AclAction.Both,
+                    Topic = "device/status",
+                    Username = "*",
+                    ClientId = "*",
+                },
+            ],
+        });
+
+        var anonymous = ClientPrincipal.Anonymous("client-1");
+
+        Assert.False(authorizer.CanPublish(anonymous, "device/status"));
+        Assert.False(authorizer.CanSubscribe(anonymous, "device/status"));
+    }
+
+    [Fact]
     public async Task Wrong_password_is_rejected()
     {
         var options = new AuthenticationOptions
