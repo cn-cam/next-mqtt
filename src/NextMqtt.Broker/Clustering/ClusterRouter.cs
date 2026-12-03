@@ -1421,6 +1421,7 @@ public sealed class ClusterRouter : IClusterRouter
                 }
 
                 _acl.Replace(snapshot.Settings);
+                _broker?.ReauthorizeSubscriptions();
                 _logger.LogInformation(
                     "Synchronised {Count} ACL rule(s) from {Peer}",
                     _acl.Current.Rules.Count,

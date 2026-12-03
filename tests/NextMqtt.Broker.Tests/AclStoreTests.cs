@@ -3,6 +3,9 @@ using NextMqtt.Broker.Clustering;
 using NextMqtt.Broker.Options;
 using NextMqtt.Broker.Security;
 using NextMqtt.Broker.Storage;
+using NextMqtt.Broker.Subscriptions;
+using NextMqtt.Core.Protocol;
+using NextMqtt.Core.Topics;
 
 namespace NextMqtt.Broker.Tests;
 
@@ -149,6 +152,35 @@ public sealed class AclStoreTests : IDisposable
             out _));
     }
 
+    /// <summary>ACL replacement removes subscriptions that the new rules deny.</summary>
+    [Fact]
+    public async Task Reauthorizing_removes_newly_denied_subscriptions()
+    {
+        var store = new AclStore(null, new AclOptions { DefaultPolicy = AclDefaultPolicy.Allow });
+        var broker = TestBroker.Create(authorizer: new StoreTopicAuthorizer(store));
+
+        try
+        {
+            await TestBroker.ConnectAsync("device-1", broker: broker);
+
+            broker.Subscriptions.AddOrReplace(Sub("device-1", "device/#"));
+            broker.Subscriptions.AddOrReplace(Sub("device-1", "public/#"));
+
+            store.Replace(new AclSettings(
+                AclDefaultPolicy.Allow,
+                [new AclRule(AclEffect.Deny, AclAction.Subscribe, "device/#")]));
+
+            Assert.Equal(1, broker.ReauthorizeSubscriptions());
+
+            var remaining = broker.Subscriptions.GetByClient("device-1");
+            Assert.Equal("public/#", Assert.Single(remaining).Filter.Original);
+        }
+        finally
+        {
+            await broker.DisposeAsync();
+        }
+    }
+
     /// <summary>Cluster synchronization keeps rule order and values.</summary>
     [Fact]
     public void Cluster_acl_sync_roundtrips()
@@ -170,6 +202,14 @@ public sealed class AclStoreTests : IDisposable
         Assert.Equal(AclEffect.Allow, decoded.Settings.Rules[1].Effect);
         Assert.Equal("operator*", decoded.Settings.Rules[1].Username);
     }
+
+    /// <summary>Builds one subscription for a reauthorization test.</summary>
+    private static Subscription Sub(string clientId, string filter) => new()
+    {
+        ClientId = clientId,
+        Filter = TopicFilter.Parse(filter),
+        Options = new MqttSubscriptionOptions(MqttQoS.AtMostOnce),
+    };
 
     /// <summary>Builds one configured rule for a seed test.</summary>
     private static AclRuleOptions OptionRule(string topic) => new()

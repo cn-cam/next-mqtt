@@ -1372,6 +1372,42 @@ public sealed class MqttBroker : IAsyncDisposable
         return removed;
     }
 
+    /// <summary>Rechecks every stored subscription against the current ACL.</summary>
+    /// <remarks>
+    /// ACL 变更后调用；不再被允许的订阅会被移除，避免已有订阅绕过新规则。
+    /// 在线客户端不会收到服务端发起的 UNSUBACK，下一次订阅或重连时会看到效果。
+    /// </remarks>
+    /// <returns>Number of subscriptions removed.</returns>
+    public int ReauthorizeSubscriptions()
+    {
+        var removed = 0;
+
+        foreach (var session in Sessions.Snapshot())
+        {
+            foreach (var subscription in Subscriptions.GetByClient(session.ClientId))
+            {
+                if (Authorizer.CanSubscribe(session.Principal, subscription.Filter.Original))
+                {
+                    continue;
+                }
+
+                if (Subscriptions.Remove(session.ClientId, subscription.Filter.Original))
+                {
+                    removed++;
+                }
+            }
+        }
+
+        if (removed > 0)
+        {
+            _logger.LogInformation(
+                "Removed {Count} subscription(s) no longer allowed by the current ACL",
+                removed);
+        }
+
+        return removed;
+    }
+
     /// <summary>Membership view for the cluster page and API.</summary>
     /// <remarks>关闭集群时返回单节点视图。</remarks>
     public ClusterSnapshot GetCluster() => Cluster.GetSnapshot();

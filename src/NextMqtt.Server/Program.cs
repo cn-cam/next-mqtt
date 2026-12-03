@@ -761,6 +761,7 @@ api.MapGet("/acl", (IAclRuleStore store) => Results.Ok(AclApiMapper.ToInfo(store
 api.MapPut("/acl", async (
     AclUpdateRequest? request,
     IAclRuleStore store,
+    MqttBroker mqttBroker,
     ClusterRouter cluster,
     ILogger<Program> logger,
     CancellationToken cancellationToken) =>
@@ -786,10 +787,12 @@ api.MapPut("/acl", async (
             statusCode: StatusCodes.Status500InternalServerError);
     }
 
+    var removed = mqttBroker.ReauthorizeSubscriptions();
     logger.LogInformation(
-        "ACL updated with {Count} rule(s), default policy {Policy}",
+        "ACL updated with {Count} rule(s), default policy {Policy}; removed {Removed} subscription(s)",
         store.Current.Rules.Count,
-        store.Current.DefaultPolicy);
+        store.Current.DefaultPolicy,
+        removed);
 
     await cluster.BroadcastAclAsync(store.Current, cancellationToken).ConfigureAwait(false);
     return Results.Ok(AclApiMapper.ToInfo(store.Current));

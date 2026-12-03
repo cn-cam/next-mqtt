@@ -282,6 +282,7 @@ public static class ClusterEndpoints
             try
             {
                 acl.Replace(request.Settings);
+                broker.ReauthorizeSubscriptions();
             }
             catch (ArgumentException)
             {
