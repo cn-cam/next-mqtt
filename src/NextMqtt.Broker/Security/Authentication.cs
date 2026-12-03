@@ -180,6 +180,8 @@ public sealed class ClientAuthenticator : IClientAuthenticator
 {
     /// <summary>Local accounts by username, ordinal comparison.</summary>
     private readonly Dictionary<string, LocalUserOptions> _users;
+    /// <summary>Runtime-managed accounts, or null when only configuration is used.</summary>
+    private readonly IUserStore? _store;
     /// <summary>Names that bypass ACL checks.</summary>
     private readonly HashSet<string> _superusers;
     /// <summary>Token validator, or null when JWT authentication is off.</summary>
@@ -188,12 +190,14 @@ public sealed class ClientAuthenticator : IClientAuthenticator
     private readonly bool _allowAnonymous;
 
     /// <summary>Builds the authenticator from configuration.</summary>
-    /// <remarks>用户名重复时后者覆盖前者，比较区分大小写。</remarks>
+    /// <remarks>用户名重复时后者覆盖前者，比较区分大小写。传入 store 时优先查运行时账号。</remarks>
     /// <param name="options">Users, superusers, JWT settings and anonymous policy.</param>
-    public ClientAuthenticator(AuthenticationOptions options)
+    /// <param name="store">Runtime account store, or null for configuration-only mode.</param>
+    public ClientAuthenticator(AuthenticationOptions options, IUserStore? store = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        _store = store;
         _users = new Dictionary<string, LocalUserOptions>(StringComparer.Ordinal);
 
         foreach (var user in options.Users)
@@ -220,6 +224,19 @@ public sealed class ClientAuthenticator : IClientAuthenticator
         var password = DecodePassword(context.Password);
 
         if (!string.IsNullOrEmpty(context.Username)
+            && _store?.Find(context.Username) is { Enabled: true } account
+            && PasswordHasher.Verify(password, account.PasswordHash))
+        {
+            var isSuperuser = account.IsSuperuser
+                || _superusers.Contains(account.Username)
+                || account.Roles.Contains("admin", StringComparer.OrdinalIgnoreCase);
+
+            return ValueTask.FromResult(AuthenticationResult.Success(
+                ClientPrincipal.Create(account.Username, context.ClientId, isSuperuser)));
+        }
+
+        if (_store is null
+            && !string.IsNullOrEmpty(context.Username)
             && _users.TryGetValue(context.Username, out var user)
             && PasswordHasher.Verify(password, user.PasswordHash))
         {

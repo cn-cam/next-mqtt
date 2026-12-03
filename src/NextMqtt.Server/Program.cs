@@ -158,7 +158,27 @@ if (tracingOptions.Enabled)
     builder.Services.AddHostedService<OtlpTraceExporter>();
 }
 
-var builtinAuthenticator = new ClientAuthenticator(authenticationOptions);
+var userStore = CreateUserStore();
+var builtinAuthenticator = new ClientAuthenticator(authenticationOptions, userStore);
+builder.Services.AddSingleton<IUserStore>(userStore);
+
+/// <summary>Builds the runtime account store and seeds it from configuration.</summary>
+/// <remarks>账号文件只在首次创建时使用配置内容，之后以文件为准。</remarks>
+IUserStore CreateUserStore()
+{
+    var now = DateTimeOffset.UtcNow;
+    var seed = authenticationOptions.Users
+        .Where(user => !string.IsNullOrWhiteSpace(user.Username))
+        .Select(user => UserAccount.FromOptions(
+            user,
+            authenticationOptions.Superusers.Contains(user.Username, StringComparer.Ordinal)
+                || user.Roles.Contains("admin", StringComparer.OrdinalIgnoreCase),
+            now));
+
+    return new UserStore(
+        storageOptions.Users.Mode == StorageMode.File ? storageOptions.Users.Path : null,
+        seed);
+}
 var builtinAuthorizer = new TopicAuthorizer(aclOptions);
 var switchableAuthenticator = new SwitchableAuthenticator(builtinAuthenticator);
 var switchableAuthorizer = new SwitchableAuthorizer(builtinAuthorizer);
@@ -183,7 +203,8 @@ builder.Services.AddSingleton(_ => new HttpClient
 builder.Services.AddSingleton(sp => new ClusterRouter(
     clusterOptions,
     sp.GetRequiredService<ILogger<ClusterRouter>>(),
-    sp.GetRequiredService<HttpClient>()));
+    sp.GetRequiredService<HttpClient>(),
+    sp.GetRequiredService<IUserStore>()));
 builder.Services.AddSingleton<IClusterRouter>(sp => sp.GetRequiredService<ClusterRouter>());
 
 if (storageOptions.Retained.Mode == StorageMode.File)
@@ -402,7 +423,7 @@ app.UseStaticFiles();
 
 if (clusterRouter.Enabled)
 {
-    ClusterEndpoints.Map(app, clusterRouter, broker);
+    ClusterEndpoints.Map(app, clusterRouter, broker, userStore);
 }
 
 var dashboardDist = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist"));
@@ -625,6 +646,105 @@ api.MapPost("/plugins/reload", (PluginRuntime runtime) =>
     }
 });
 
+api.MapGet("/users", (IUserStore store) =>
+    Results.Ok(store.List().Select(ToUserInfo)));
+
+api.MapPost("/users", async (
+    CreateUserRequest request,
+    IUserStore store,
+    ClusterRouter cluster,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken) =>
+{
+    var username = request.Username?.Trim() ?? string.Empty;
+
+    if (!IsValidUsername(username))
+    {
+        return Results.BadRequest(new ApiError("invalid_username", "Username must be 1-128 characters without control characters or slashes."));
+    }
+
+    if (string.IsNullOrEmpty(request.Password) || request.Password.Length < 8)
+    {
+        return Results.BadRequest(new ApiError("invalid_password", "Password must be at least 8 characters."));
+    }
+
+    if (store.Find(username) is not null)
+    {
+        return Results.Conflict(new ApiError("user_exists", "A user with this username already exists."));
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var account = new UserAccount
+    {
+        Username = username,
+        PasswordHash = PasswordHasher.Hash(request.Password),
+        Roles = NormalizeRoles(request.Roles),
+        IsSuperuser = request.IsSuperuser,
+        Enabled = request.Enabled,
+        CreatedAt = now,
+        UpdatedAt = now,
+    };
+
+    store.Upsert(account);
+    logger.LogInformation("MQTT user {Username} created", username);
+    await cluster.BroadcastUsersAsync(store.List(), cancellationToken).ConfigureAwait(false);
+    return Results.Created($"/api/v1/users/{Uri.EscapeDataString(username)}", ToUserInfo(account));
+});
+
+api.MapPut("/users/{username}", async (
+    string username,
+    UpdateUserRequest request,
+    IUserStore store,
+    ClusterRouter cluster,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken) =>
+{
+    var existing = store.Find(username);
+
+    if (existing is null)
+    {
+        return Results.NotFound(new ApiError("user_not_found", "User does not exist."));
+    }
+
+    if (!string.IsNullOrEmpty(request.Password) && request.Password.Length < 8)
+    {
+        return Results.BadRequest(new ApiError("invalid_password", "Password must be at least 8 characters."));
+    }
+
+    var updated = existing with
+    {
+        PasswordHash = string.IsNullOrEmpty(request.Password)
+            ? existing.PasswordHash
+            : PasswordHasher.Hash(request.Password),
+        Roles = request.Roles is null ? existing.Roles : NormalizeRoles(request.Roles),
+        IsSuperuser = request.IsSuperuser ?? existing.IsSuperuser,
+        Enabled = request.Enabled ?? existing.Enabled,
+        UpdatedAt = DateTimeOffset.UtcNow,
+    };
+
+    store.Upsert(updated);
+    logger.LogInformation("MQTT user {Username} updated", username);
+    await cluster.BroadcastUsersAsync(store.List(), cancellationToken).ConfigureAwait(false);
+    return Results.Ok(ToUserInfo(updated));
+});
+
+api.MapDelete("/users/{username}", async (
+    string username,
+    IUserStore store,
+    ClusterRouter cluster,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken) =>
+{
+    if (!store.Delete(username))
+    {
+        return Results.NotFound(new ApiError("user_not_found", "User does not exist."));
+    }
+
+    logger.LogInformation("MQTT user {Username} deleted", username);
+    await cluster.BroadcastUsersAsync(store.List(), cancellationToken).ConfigureAwait(false);
+    return Results.NoContent();
+});
+
 api.MapGet("/backup", (MqttBroker b) => Results.Ok(b.CreateBackup()));
 
 api.MapPost("/backup", (MqttBroker b, BrokerBackup backup) =>
@@ -718,6 +838,37 @@ app.MapFallback(async context =>
         </main></body></html>
         """);
 });
+
+/// <summary>Projects a stored account into the API response shape.</summary>
+/// <remarks>刻意不包含密码哈希。</remarks>
+/// <param name="account">Stored account.</param>
+static UserInfo ToUserInfo(UserAccount account) => new(
+    account.Username,
+    account.Roles,
+    account.IsSuperuser,
+    account.Enabled,
+    account.CreatedAt,
+    account.UpdatedAt);
+
+/// <summary>Trims, de-duplicates and bounds the role list from a request.</summary>
+/// <param name="roles">Requested roles, or null.</param>
+static string[] NormalizeRoles(string[]? roles) => roles is null
+    ? []
+    : roles
+        .Where(role => !string.IsNullOrWhiteSpace(role))
+        .Select(role => role.Trim())
+        .Distinct(StringComparer.Ordinal)
+        .Take(32)
+        .ToArray();
+
+/// <summary>Checks that a username can be used in a URL path segment.</summary>
+/// <remarks>MQTT 用户名可以很宽，但斜杠会让后续的更新与删除路由无法匹配。</remarks>
+/// <param name="username">Trimmed username.</param>
+static bool IsValidUsername(string username)
+    => username.Length is >= 1 and <= 128
+       && username.All(character => !char.IsControl(character))
+       && !username.Contains('/')
+       && !username.Contains('\\');
 
 app.Run();
 

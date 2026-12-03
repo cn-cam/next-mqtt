@@ -67,7 +67,8 @@ dotnet run --project src/NextMqtt.Cli -- hash-password --password 'new-password'
 
 至少需要一个 MQTT 凭据来源：
 
-- `Authentication:Users` 中的本地用户，或
+- 在 **系统 → 用户** 创建的本地用户，或首次启动时由 `Authentication:Users` 播种的
+  用户，或
 - `Authentication:Jwt:Secret` 中的 JWT 密钥。
 
 控制台管理密码不是 MQTT 凭据。

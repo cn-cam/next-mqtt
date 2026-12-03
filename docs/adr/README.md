@@ -18,3 +18,4 @@ for decisions that are expensive to reverse.
 | [0011](0011-consistency.md) | Consistency and failure semantics |
 | [0012](0012-storage-format-versioning.md) | Version every on-disk format |
 | [0013](0013-plugin-reload.md) | Atomic plugin reload and bounded lifecycle callbacks |
+| [0014](0014-dashboard-managed-users.md) | Dashboard-managed accounts with a file-backed user store |

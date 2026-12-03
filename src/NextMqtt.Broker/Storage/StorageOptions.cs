@@ -19,6 +19,10 @@ public sealed class StorageOptions
     /// <summary>Durable copy of session replicas received from peers.</summary>
     /// <remarks>落盘后所有节点同时重启也不会丢副本；内存模式适合能接受该风险的部署。</remarks>
     public SessionReplicaStorageOptions Replicas { get; set; } = new();
+
+    /// <summary>Runtime-managed MQTT username/password accounts.</summary>
+    /// <remarks>默认写文件；账号由管理 API 增删改，配置里的 Users 只在首次播种。</remarks>
+    public UserStorageOptions Users { get; set; } = new();
 }
 
 /// <summary>Selects between an in-memory store and a durable one.</summary>
@@ -83,4 +87,17 @@ public sealed class SessionReplicaStorageOptions
     /// <summary>Number of shard files used to spread writes.</summary>
     /// <remarks>1 表示单文件；分片越多单次写入越小，但文件数也越多。</remarks>
     public int ShardCount { get; set; } = 16;
+}
+
+/// <summary>Persistent MQTT user accounts managed from the dashboard.</summary>
+/// <remarks>文件模式使用一个版本化 JSON 文件，写入走临时文件替换。</remarks>
+public sealed class UserStorageOptions
+{
+    /// <summary>Memory or file-backed user store.</summary>
+    /// <remarks>Memory 适合临时演示；生产使用 File 才能保留管理端创建的账号。</remarks>
+    public StorageMode Mode { get; set; } = StorageMode.File;
+
+    /// <summary>User file location; relative paths resolve against the working directory.</summary>
+    /// <remarks>与 retained/session 文件放在同一数据目录，便于统一备份。</remarks>
+    public string Path { get; set; } = "data/users.json";
 }

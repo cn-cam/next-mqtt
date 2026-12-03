@@ -1,4 +1,4 @@
-export type ApiMethod = 'GET' | 'POST' | 'DELETE'
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
 export interface ApiEndpoint {
   readonly method: ApiMethod
@@ -116,6 +116,32 @@ export const apiEndpoints: ApiEndpoint[] = [
     method: 'POST',
     path: '/api/v1/plugins/reload',
     description: 'Rescan the plugin directory and swap the hooks',
+    auth: true,
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/users',
+    description: 'List MQTT username/password accounts',
+    auth: true,
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/users',
+    description: 'Create an MQTT account',
+    auth: true,
+    body: '{\n  "username": "device-1",\n  "password": "a-long-password",\n  "roles": ["devices"],\n  "isSuperuser": false,\n  "enabled": true\n}',
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/users/{username}',
+    description: 'Update an MQTT account',
+    auth: true,
+    body: '{\n  "password": "a-new-password",\n  "enabled": true\n}',
+  },
+  {
+    method: 'DELETE',
+    path: '/api/v1/users/{username}',
+    description: 'Delete an MQTT account',
     auth: true,
   },
   {

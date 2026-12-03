@@ -33,6 +33,12 @@ Users are configured in `Authentication:Users`:
 }
 ```
 
+The same accounts can be managed from the dashboard **System → Users** page and
+the `/api/v1/users` endpoints. They are shared by MQTT over TCP, WebSocket and
+TLS. `Authentication:Users` only seeds the user store when it is first created;
+with the default file backend that is `data/users.json`. After that the store is
+authoritative, and password changes apply to the next CONNECT without a restart.
+
 Create a hash:
 
 ```bash

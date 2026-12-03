@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NextMqtt.Broker.Security;
 using NextMqtt.Broker.Storage;
 using NextMqtt.Core.Protocol;
 
@@ -185,6 +186,11 @@ public sealed record ClusterPublishMessage(
 /// <param name="Applied">Messages routed to local sessions or retained state.</param>
 /// <param name="Skipped">Messages dropped as duplicates or invalid.</param>
 public sealed record ClusterPublishBatchResponse(int Applied, int Skipped);
+
+/// <summary>Full user set pushed from the node that handled an admin change.</summary>
+/// <remarks>只接受已签名请求；接收端以这份集合覆盖本地文件。</remarks>
+/// <param name="Users">Authoritative accounts, including password hashes.</param>
+public sealed record ClusterUserSync(IReadOnlyList<UserAccount> Users);
 
 /// <summary>One retained message sent to a node that just joined.</summary>
 /// <remarks>用于新节点补齐保留消息；时间戳原样保留，才能继续按 last-write-wins 合并。</remarks>

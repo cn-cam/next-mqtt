@@ -17,5 +17,6 @@
 | [0011](0011-consistency.md) | 一致性与失败语义 |
 | [0012](0012-storage-format-versioning.md) | 所有落盘格式带版本 |
 | [0013](0013-plugin-reload.md) | 插件原子重载与有界生命周期回调 |
+| [0014](0014-dashboard-managed-users.md) | 控制台管理账号与文件用户存储 |
 
 英文 ADR 为权威版本；本页与各 ADR 摘要保持同一结构。

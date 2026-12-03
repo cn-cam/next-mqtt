@@ -49,3 +49,45 @@ public sealed record ApiError(string Code, string Message);
 /// <param name="Runtime">.NET runtime description.</param>
 /// <param name="Environment">ASP.NET environment name.</param>
 public sealed record VersionInfo(string Name, string Version, string Runtime, string Environment);
+
+/// <summary>One MQTT account returned by the user endpoints.</summary>
+/// <remarks>不返回密码哈希；角色与启用状态可直接展示。</remarks>
+/// <param name="Username">Login name.</param>
+/// <param name="Roles">Roles used for ACL placeholders.</param>
+/// <param name="IsSuperuser">True when ACL checks are bypassed.</param>
+/// <param name="Enabled">False disables password login.</param>
+/// <param name="CreatedAt">Creation timestamp, UTC.</param>
+/// <param name="UpdatedAt">Last password or flag change, UTC.</param>
+public sealed record UserInfo(
+    string Username,
+    string[] Roles,
+    bool IsSuperuser,
+    bool Enabled,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>Body for creating an MQTT account.</summary>
+/// <remarks>密码只在这里以明文传输，服务端立刻做 PBKDF2 哈希。</remarks>
+/// <param name="Username">Login name, unique and case-sensitive.</param>
+/// <param name="Password">Plaintext password, at least eight characters.</param>
+/// <param name="Roles">Optional roles; <c>admin</c> grants superuser.</param>
+/// <param name="IsSuperuser">Explicitly bypass ACL checks.</param>
+/// <param name="Enabled">Create the account enabled.</param>
+public sealed record CreateUserRequest(
+    string Username,
+    string Password,
+    string[]? Roles = null,
+    bool IsSuperuser = false,
+    bool Enabled = true);
+
+/// <summary>Body for updating an MQTT account; omitted fields stay unchanged.</summary>
+/// <remarks>密码为空表示不修改；不能通过此接口改用户名。</remarks>
+/// <param name="Password">New plaintext password, or null to keep it.</param>
+/// <param name="Roles">New roles, or null to keep them.</param>
+/// <param name="IsSuperuser">New superuser flag, or null to keep it.</param>
+/// <param name="Enabled">New enabled flag, or null to keep it.</param>
+public sealed record UpdateUserRequest(
+    string? Password = null,
+    string[]? Roles = null,
+    bool? IsSuperuser = null,
+    bool? Enabled = null);

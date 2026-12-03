@@ -74,7 +74,8 @@ dotnet run --project src/NextMqtt.Cli -- hash-password --password 'new-password'
 
 최소 하나의 MQTT 자격 증명 소스가 필요합니다:
 
-- `Authentication:Users`의 로컬 사용자, 또는
+- **시스템 → 사용자**에서 만든 로컬 사용자, 또는 첫 시작 시
+  `Authentication:Users`에서 시드한 사용자, 또는
 - `Authentication:Jwt:Secret`의 JWT 시크릿.
 
 대시보드 관리자 비밀번호는 MQTT 자격 증명이 아닙니다.

@@ -64,6 +64,12 @@ const router = createRouter({
           meta: { title: 'nav.plugins' },
         },
         {
+          path: 'users',
+          name: 'users',
+          component: () => import('../views/UsersView.vue'),
+          meta: { title: 'nav.users' },
+        },
+        {
           path: 'api-console',
           name: 'api-console',
           component: () => import('../views/ApiConsoleView.vue'),

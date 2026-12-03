@@ -76,7 +76,8 @@ dotnet run --project src/NextMqtt.Cli -- hash-password --password 'new-password'
 
 少なくとも 1 つの MQTT 資格情報ソースが必要です：
 
-- `Authentication:Users` のローカルユーザー、または
+- **システム → ユーザー** で作成したローカルユーザー、または初回起動時に
+  `Authentication:Users` からシードしたユーザー、または
 - `Authentication:Jwt:Secret` の JWT シークレット。
 
 ダッシュボードの管理者パスワードは MQTT の資格情報ではありません。

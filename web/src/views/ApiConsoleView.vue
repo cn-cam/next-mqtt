@@ -44,7 +44,7 @@ async function send(): Promise<void> {
 
   const trimmed = body.value.trim()
 
-  if (method.value === 'POST' && trimmed) {
+  if ((method.value === 'POST' || method.value === 'PUT') && trimmed) {
     try {
       JSON.parse(trimmed)
     } catch {
@@ -60,7 +60,7 @@ async function send(): Promise<void> {
       path.value,
       {
         method: method.value,
-        body: method.value === 'POST' && trimmed ? trimmed : undefined,
+        body: (method.value === 'POST' || method.value === 'PUT') && trimmed ? trimmed : undefined,
       },
       selected.value.auth,
     )
@@ -129,6 +129,7 @@ function statusClass(status: number): string {
             <select v-model="method">
               <option value="GET">GET</option>
               <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
               <option value="DELETE">DELETE</option>
             </select>
           </label>

@@ -318,6 +318,51 @@ shard is ignored, and replicas whose session expiry already passed are dropped
 on load. A single file written by an earlier version is read at startup and
 replaced by shards on the first save.
 
+### MQTT users
+
+The dashboard can create, edit and delete the username/password accounts used by
+MQTT over TCP, WebSocket and TLS. Accounts live in a versioned JSON file by
+default, so no external database is required.
+
+```json
+{
+  "Storage": {
+    "Users": {
+      "Mode": "File",
+      "Path": "data/users.json"
+    }
+  }
+}
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `Mode` | `File` | `File` keeps accounts across restarts; `Memory` is for demos |
+| `Path` | `data/users.json` | Account file; missing parent directories are created |
+
+The file is `{ "formatVersion": 1, "users": [...] }` and is replaced atomically
+through a temporary sibling. A newer `formatVersion` is rejected instead of
+being overwritten. Passwords are stored as PBKDF2-SHA256 hashes and are never
+returned by the API.
+
+`Authentication:Users` seeds the file the first time it is created. Once the
+file exists it is authoritative: deleting a seeded account keeps it deleted,
+and changing its password from the dashboard invalidates the old one. Changes
+apply to the next CONNECT without a restart. In a cluster the node that handled
+the change pushes the full account set to its live peers over the signed
+cluster channel. A node that starts with an empty file pulls the set once from a
+live peer; a node that already has accounts keeps its local file.
+
+Kubernetes StatefulSets in this repository mount `data/` as `emptyDir`, so a
+recreated pod recovers accounts from a live peer but a cluster-wide restart
+loses them. Use a persistent volume for the account file when accounts must
+survive losing every pod at once.
+
+The store implements `IUserStore`; a SQLite adapter can replace the file backend
+without changing the authenticator, the admin API or the dashboard. The file
+backend is the default because it has no native dependency and is easy to back
+up with the other files under `data/`.
+
 ## Backups
 
 `GET /api/v1/backup` returns a portable JSON document with retained messages and

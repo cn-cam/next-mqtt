@@ -27,6 +27,10 @@ NextMQTT 提供三种客户端认证方式与有序的主题 ACL。控制台认�
 }
 ```
 
+同样的账号也可以在控制台 **系统 → 用户** 页面和 `/api/v1/users` 端点管理，TCP、
+WebSocket 与 TLS 连接共用。`Authentication:Users` 只在用户存储首次创建时播种；默认
+文件后端即 `data/users.json`。之后以存储为准，修改密码在下次 CONNECT 时生效，无需重启。
+
 ```bash
 nextmqtt hash-password --password 's3cret'
 ```

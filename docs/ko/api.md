@@ -80,6 +80,10 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | GET | `/api/v1/logs` | 최근 로그, 레벨과 문자열로 필터 |
 | GET | `/api/v1/plugins` | 로드된 플러그인과 활성 훅 |
 | POST | `/api/v1/plugins/reload` | 디렉터리를 다시 검색하고 훅 교체 |
+| GET | `/api/v1/users` | MQTT 사용자 이름/비밀번호 계정 목록 |
+| POST | `/api/v1/users` | MQTT 계정 생성 |
+| PUT | `/api/v1/users/{username}` | MQTT 계정 수정 |
+| DELETE | `/api/v1/users/{username}` | MQTT 계정 삭제 |
 | GET | `/api/v1/config` | 적용 중인 안전 설정 |
 | GET | `/metrics` | Prometheus 형식 |
 
@@ -148,6 +152,53 @@ GET /api/v1/plugins
 거부되고 컨텍스트가 해제됩니다. 다만 동기 콜백은 강제 중단할 수 없습니다. 시작 시
 `Initialize`가 예외를 던진 플러그인은 건너뛰고 로그를 남기며, 리로드 시에는 해당 리로드
 전체를 실패시킵니다.
+
+### 사용자
+
+사용자 API는 MQTT 사용자 이름/비밀번호 계정을 관리합니다. TCP, WebSocket, TLS가 같은
+계정을 사용합니다. 대시보드의 **시스템 → 사용자** 페이지도 같은 API를 호출합니다.
+
+```http
+GET /api/v1/users
+```
+
+```json
+[
+  {
+    "username": "device-1",
+    "roles": ["devices"],
+    "isSuperuser": false,
+    "enabled": true,
+    "createdAt": "2026-12-03T09:00:00+00:00",
+    "updatedAt": "2026-12-03T09:00:00+00:00"
+  }
+]
+```
+
+계정을 만들려면 8자 이상의 비밀번호가 필요합니다.
+
+```http
+POST /api/v1/users
+Content-Type: application/json
+
+{
+  "username": "device-1",
+  "password": "a-long-password",
+  "roles": ["devices"],
+  "isSuperuser": false,
+  "enabled": true
+}
+```
+
+`PUT /api/v1/users/{username}`은 비밀번호, 역할, 슈퍼사용자, 활성 상태를 수정합니다.
+생략한 필드는 그대로 유지되고 빈 비밀번호는 현재 값을 유지합니다. 사용자 이름은
+대소문자를 구분하며 변경할 수 없고 슬래시도 포함할 수 없습니다. 계정을 삭제해도 이미
+연결된 세션은 끊기지
+않지만 해당 계정의 새 로그인은 실패합니다.
+
+계정은 `Storage:Users:Path`(기본 `data/users.json`)에 저장되고 인증기가 CONNECT마다
+읽으므로 재시작 없이 적용됩니다. 비밀번호 해시는 반환하지 않습니다. 클러스터에서는
+변경을 처리한 노드가 서명된 클러스터 경로로 전체 계정을 온라인 피어에 전송합니다.
 
 ### 클라이언트 목록
 

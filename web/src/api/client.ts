@@ -11,6 +11,9 @@ import type {
   PublishResult,
   RetainedInfo,
   SubscriptionInfo,
+  UserInfo,
+  CreateUserRequest,
+  UpdateUserRequest,
   VersionInfo,
 } from './types'
 
@@ -220,6 +223,28 @@ export const api = {
 
   reloadPlugins(): Promise<PluginsInfo> {
     return request('/api/v1/plugins/reload', { method: 'POST' })
+  },
+
+  users(): Promise<UserInfo[]> {
+    return request('/api/v1/users')
+  },
+
+  createUser(payload: CreateUserRequest): Promise<UserInfo> {
+    return request('/api/v1/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateUser(username: string, payload: UpdateUserRequest): Promise<UserInfo> {
+    return request(`/api/v1/users/${encodeURIComponent(username)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteUser(username: string): Promise<void> {
+    return request(`/api/v1/users/${encodeURIComponent(username)}`, { method: 'DELETE' })
   },
 
   logs(params: { level?: string; search?: string; limit?: number } = {}): Promise<LogsInfo> {

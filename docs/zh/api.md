@@ -79,6 +79,10 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | GET | `/api/v1/logs` | 最近的日志，可按级别与文本过滤 |
 | GET | `/api/v1/plugins` | 已加载的插件与生效的钩子 |
 | POST | `/api/v1/plugins/reload` | 重新扫描插件目录并替换钩子 |
+| GET | `/api/v1/users` | 列出 MQTT 用户名密码账号 |
+| POST | `/api/v1/users` | 创建 MQTT 账号 |
+| PUT | `/api/v1/users/{username}` | 更新 MQTT 账号 |
+| DELETE | `/api/v1/users/{username}` | 删除 MQTT 账号 |
 | GET | `/api/v1/config` | 生效的安全配置 |
 | GET | `/metrics` | Prometheus 指标 |
 
@@ -143,6 +147,52 @@ GET /api/v1/plugins
 上下文卸载前收到 `Dispose()`，因此文件、线程与套接字可以被确定性地释放。两个回调都受
 `LifecycleTimeoutSeconds` 限制；超时会拒绝该插件并卸载其上下文，但同步回调无法强制
 中止。启动时 `Initialize` 抛异常的插件会被跳过并记录日志，重载时则会让整次重载失败。
+
+### 用户
+
+用户端点管理 MQTT 的用户名密码账号，TCP、WebSocket 与 TLS 连接共用同一套账号。
+控制台的 **系统 → 用户** 页面使用相同的 API。
+
+```http
+GET /api/v1/users
+```
+
+```json
+[
+  {
+    "username": "device-1",
+    "roles": ["devices"],
+    "isSuperuser": false,
+    "enabled": true,
+    "createdAt": "2026-12-03T09:00:00+00:00",
+    "updatedAt": "2026-12-03T09:00:00+00:00"
+  }
+]
+```
+
+创建账号时密码至少 8 个字符：
+
+```http
+POST /api/v1/users
+Content-Type: application/json
+
+{
+  "username": "device-1",
+  "password": "a-long-password",
+  "roles": ["devices"],
+  "isSuperuser": false,
+  "enabled": true
+}
+```
+
+`PUT /api/v1/users/{username}` 可更新密码、角色、超级用户标记或启用状态；未提供的
+字段保持不变，密码留空表示继续使用当前密码。用户名区分大小写、不能改名，也不能包含
+斜杠。删除账号
+不会断开已经建立的会话，但该账号的新登录会失败。
+
+账号保存在 `Storage:Users:Path`（默认 `data/users.json`），认证器在每次 CONNECT
+时读取，因此修改立即生效，无需重启。API 从不返回密码哈希。集群中处理变更的节点会
+通过签名集群通道把完整账号集合推送给在线节点。
 
 ### 客户端列表
 

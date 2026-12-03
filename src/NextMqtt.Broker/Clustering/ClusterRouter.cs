@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using NextMqtt.Broker.Diagnostics;
 using NextMqtt.Broker.Messaging;
 using NextMqtt.Broker.Options;
+using NextMqtt.Broker.Security;
 using NextMqtt.Broker.Storage;
 using NextMqtt.Core.Protocol;
 using NextMqtt.Core.Topics;
@@ -41,6 +42,11 @@ public sealed class ClusterRouter : IClusterRouter
     /// <summary>Set once the retained snapshot has been pulled from a peer.</summary>
     /// <remarks>只在首次加入时拉一次；之后靠正常的保留消息复制保持同步。</remarks>
     private int _retainedSynced;
+    /// <summary>Set once the user set has been pulled from a peer.</summary>
+    /// <remarks>只在本地账号文件为空时拉取一次，避免覆盖已有账号。</remarks>
+    private int _usersSynced;
+    /// <summary>Runtime account store used for join-time recovery, or null when disabled.</summary>
+    private readonly IUserStore? _users;
     /// <summary>Heartbeat loop task, awaited during stop.</summary>
     private Task? _loop;
     /// <summary>Broker used to route inbound forwards and read local filters.</summary>
@@ -69,14 +75,17 @@ public sealed class ClusterRouter : IClusterRouter
     /// <param name="options">Cluster settings including node id, seeds and secret.</param>
     /// <param name="logger">Logger for heartbeat and forwarding failures.</param>
     /// <param name="httpClient">Client used for heartbeats and publish forwarding.</param>
+    /// <param name="users">Account store recovered from a peer when it is empty.</param>
     public ClusterRouter(
         ClusterOptions options,
         ILogger<ClusterRouter> logger,
-        HttpClient httpClient)
+        HttpClient httpClient,
+        IUserStore? users = null)
     {
         _options = options;
         _logger = logger;
         _httpClient = httpClient;
+        _users = users;
     }
 
     /// <summary>True when a cluster secret and node id are configured.</summary>
@@ -923,6 +932,13 @@ public sealed class ClusterRouter : IClusterRouter
                 _ = Task.Run(() => SyncRetainedAsync(source, _lifetime.Token), CancellationToken.None);
             }
         }
+
+        if (Volatile.Read(ref _usersSynced) == 0
+            && _members.Count > 1
+            && Interlocked.Exchange(ref _usersSynced, 1) == 0)
+        {
+            _ = Task.Run(() => SyncUsersAsync(_lifetime.Token), CancellationToken.None);
+        }
     }
 
     /// <summary>Asks peers whether they hold a session and takes it over.</summary>
@@ -1009,6 +1025,52 @@ public sealed class ClusterRouter : IClusterRouter
         }
 
         return null;
+    }
+
+    /// <summary>Pushes the full user set to every live peer.</summary>
+    /// <remarks>
+    /// 管理端只改本地文件；这里用与会话复制相同的签名 HTTP 把完整集合推给对端。
+    /// 失败只记录 Debug，下一次账号变更会再次覆盖。
+    /// </remarks>
+    /// <param name="users">Authoritative accounts including password hashes.</param>
+    /// <param name="cancellationToken">Cancels the fan-out.</param>
+    public async Task BroadcastUsersAsync(
+        IReadOnlyList<UserAccount> users,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enabled || _self is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var timeout = TimeSpan.FromSeconds(_options.NodeTimeoutSeconds);
+        var peers = _members.Values
+            .Where(member => member.NodeId != _self.NodeId && member.Status(now, timeout) == "alive")
+            .ToList();
+
+        if (peers.Count == 0)
+        {
+            return;
+        }
+
+        var request = new ClusterUserSync(users);
+
+        await Parallel.ForEachAsync(
+            peers,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 8,
+                CancellationToken = cancellationToken,
+            },
+            async (peer, token) => await PostAsync<ClusterUserSync, object>(
+                peer.AdvertiseUrl,
+                "/internal/cluster/users",
+                request,
+                token).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        _logger.LogInformation("Synchronized {Count} user account(s) to {Peers} peer(s)", users.Count, peers.Count);
     }
 
     /// <summary>True when this node pushes session replicas to its peers.</summary>
@@ -1209,6 +1271,57 @@ public sealed class ClusterRouter : IClusterRouter
         catch (Exception ex) when (ex is HttpRequestException or JsonException or FormatException)
         {
             _logger.LogWarning(ex, "Retained snapshot from {Peer} could not be applied", baseUrl);
+        }
+    }
+
+    /// <summary>Pulls the account set from a live peer when the local file is empty.</summary>
+    /// <remarks>
+    /// 新节点使用空数据目录时（例如 Kubernetes 的 emptyDir），从在线节点恢复账号。
+    /// 本地已有账号时保持本地为准，避免加入节点覆盖正在运行的配置。
+    /// 第一个节点可能也刚启动且没有账号，因此会继续询问其他在线节点。
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the request on shutdown.</param>
+    private async Task SyncUsersAsync(CancellationToken cancellationToken)
+    {
+        if (_users is null || _self is null || _users.List().Count > 0)
+        {
+            return;
+        }
+
+        foreach (var baseUrl in AlivePeerUrls())
+        {
+            try
+            {
+                var snapshot = await PostAsync<ClusterHeartbeatRequest, ClusterUserSync>(
+                    baseUrl,
+                    "/internal/cluster/users/snapshot",
+                    new ClusterHeartbeatRequest(
+                        _self.NodeId,
+                        _self.AdvertiseUrl,
+                        DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                        []),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (snapshot?.Users is not { Count: > 0 } users)
+                {
+                    continue;
+                }
+
+                _users.ReplaceAll(users);
+                _logger.LogInformation(
+                    "Synchronised {Count} user account(s) from {Peer}",
+                    users.Count,
+                    baseUrl);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "User snapshot from {Peer} could not be applied", baseUrl);
+            }
         }
     }
 

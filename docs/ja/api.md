@@ -80,6 +80,10 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | GET | `/api/v1/logs` | 最近のログ。レベルと文字列で絞り込み |
 | GET | `/api/v1/plugins` | 読み込み済みプラグインと有効なフック |
 | POST | `/api/v1/plugins/reload` | ディレクトリを再走査してフックを差し替え |
+| GET | `/api/v1/users` | MQTT のユーザー名/パスワード口座を一覧 |
+| POST | `/api/v1/users` | MQTT 口座を作成 |
+| PUT | `/api/v1/users/{username}` | MQTT 口座を更新 |
+| DELETE | `/api/v1/users/{username}` | MQTT 口座を削除 |
 | GET | `/api/v1/config` | 有効な安全設定 |
 | GET | `/metrics` | Prometheus 形式 |
 
@@ -148,6 +152,54 @@ GET /api/v1/plugins
 タイムアウトしたプラグインは拒否してコンテキストを解放しますが、同期コールバックは強制
 中断できません。起動時に `Initialize` が例外を投げたプラグインはログに残して飛ばし、
 リロード時はその回のリロード全体を失敗させます。
+
+### ユーザー
+
+ユーザー API は MQTT のユーザー名/パスワード口座を管理します。TCP、WebSocket、TLS
+は同じ口座を共有します。ダッシュボードの **システム → ユーザー** ページも同じ API を
+使います。
+
+```http
+GET /api/v1/users
+```
+
+```json
+[
+  {
+    "username": "device-1",
+    "roles": ["devices"],
+    "isSuperuser": false,
+    "enabled": true,
+    "createdAt": "2026-12-03T09:00:00+00:00",
+    "updatedAt": "2026-12-03T09:00:00+00:00"
+  }
+]
+```
+
+口座の作成には 8 文字以上のパスワードが必要です。
+
+```http
+POST /api/v1/users
+Content-Type: application/json
+
+{
+  "username": "device-1",
+  "password": "a-long-password",
+  "roles": ["devices"],
+  "isSuperuser": false,
+  "enabled": true
+}
+```
+
+`PUT /api/v1/users/{username}` はパスワード、ロール、スーパーユーザー、有効状態を
+更新します。省略したフィールドは変更されず、空のパスワードは現在の値を維持します。
+ユーザー名は大文字小文字を区別し、変更できず、スラッシュも使えません。削除しても
+確立済みのセッションは
+切断されませんが、その口座での新規ログインは失敗します。
+
+口座は `Storage:Users:Path`（既定 `data/users.json`）に保存され、認証器が CONNECT
+のたびに読むため、再起動なしで反映されます。パスワードハッシュは返しません。クラスタ
+では変更を処理したノードが署名付きクラスタ経路で全口座をオンラインピアへ送ります。
 
 ### クライアント一覧
 

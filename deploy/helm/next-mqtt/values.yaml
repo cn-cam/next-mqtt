@@ -28,6 +28,14 @@ broker:
   maxSubscriptionsPerSession: 1000
   maxTopicAlias: 32
 
+storage:
+  users:
+    # Dashboard-managed MQTT accounts. The chart mounts data/ as an emptyDir,
+    # so a recreated pod recovers from a live peer but a cluster-wide restart
+    # clears the file. Use a persistent volume for long-term retention.
+    mode: file
+    path: /app/data/users.json
+
 cluster:
   enabled: true
   secret: change-me-shared-cluster-secret

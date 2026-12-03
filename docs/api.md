@@ -80,6 +80,10 @@ Errors use a stable shape:
 | GET | `/api/v1/logs` | Recent log entries, filtered by level and text |
 | GET | `/api/v1/plugins` | Loaded plugins and which hooks are active |
 | POST | `/api/v1/plugins/reload` | Rescan the plugin directory and swap the hooks |
+| GET | `/api/v1/users` | List MQTT username/password accounts |
+| POST | `/api/v1/users` | Create an MQTT account |
+| PUT | `/api/v1/users/{username}` | Update an MQTT account |
+| DELETE | `/api/v1/users/{username}` | Delete an MQTT account |
 | GET | `/api/v1/config` | Effective safe configuration |
 | GET | `/metrics` | Prometheus exposition |
 
@@ -150,6 +154,57 @@ files, threads and sockets can be released deterministically. Both callbacks run
 under `LifecycleTimeoutSeconds`; a timeout rejects the plugin and unloads its
 context, but a synchronous callback cannot be forced to stop. A plugin whose
 `Initialize` throws is skipped and logged during startup, and rejects a reload.
+
+### Users
+
+The user endpoints manage the MQTT username/password accounts used by TCP,
+WebSocket and TLS connections. The dashboard **System → Users** page uses the
+same API.
+
+```http
+GET /api/v1/users
+```
+
+```json
+[
+  {
+    "username": "device-1",
+    "roles": ["devices"],
+    "isSuperuser": false,
+    "enabled": true,
+    "createdAt": "2026-12-03T09:00:00+00:00",
+    "updatedAt": "2026-12-03T09:00:00+00:00"
+  }
+]
+```
+
+Create an account with a password of at least eight characters:
+
+```http
+POST /api/v1/users
+Content-Type: application/json
+
+{
+  "username": "device-1",
+  "password": "a-long-password",
+  "roles": ["devices"],
+  "isSuperuser": false,
+  "enabled": true
+}
+```
+
+`PUT /api/v1/users/{username}` updates the password, roles, superuser flag or
+enabled flag; omitted fields stay unchanged and an empty password keeps the
+current one. Usernames are case-sensitive, cannot be renamed and cannot contain
+slashes. Deleting an
+account does not disconnect sessions that are already established, but new
+logins fail.
+
+Accounts are stored in `Storage:Users:Path` (default `data/users.json`) and are
+reloaded by the authenticator on every CONNECT, so changes apply immediately
+without a restart. Password hashes are never returned. In a cluster the node
+that handled the change pushes the full account set to its live peers over the
+signed cluster channel.
 
 ### List clients
 

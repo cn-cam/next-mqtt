@@ -153,3 +153,27 @@ export interface LogsInfo {
   capacity: number
   level: string
 }
+
+export interface UserInfo {
+  username: string
+  roles: string[]
+  isSuperuser: boolean
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateUserRequest {
+  username: string
+  password: string
+  roles?: string[]
+  isSuperuser?: boolean
+  enabled?: boolean
+}
+
+export interface UpdateUserRequest {
+  password?: string
+  roles?: string[]
+  isSuperuser?: boolean
+  enabled?: boolean
+}

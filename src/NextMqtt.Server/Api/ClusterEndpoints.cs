@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using NextMqtt.Broker;
 using NextMqtt.Broker.Clustering;
+using NextMqtt.Broker.Security;
 using NextMqtt.Core.Protocol;
 
 namespace NextMqtt.Server.Api;
@@ -18,7 +19,12 @@ public static class ClusterEndpoints
     /// <param name="app">Application to extend.</param>
     /// <param name="router">Router that implements the handlers.</param>
     /// <param name="broker">Broker that owns the retained store.</param>
-    public static void Map(WebApplication app, ClusterRouter router, MqttBroker broker)
+    /// <param name="users">Runtime account store to synchronize.</param>
+    public static void Map(
+        WebApplication app,
+        ClusterRouter router,
+        MqttBroker broker,
+        IUserStore users)
     {
         app.MapPost("/internal/cluster/heartbeat", async context =>
         {
@@ -182,6 +188,61 @@ public static class ClusterEndpoints
                 .ToArray();
 
             await context.Response.WriteAsJsonAsync(snapshot, ClusterJson.Options);
+        });
+
+        app.MapPost("/internal/cluster/users", async context =>
+        {
+            var body = await ReadBodyAsync(context);
+
+            if (body is null)
+            {
+                return;
+            }
+
+            if (!Verify(context, router.Secret, body))
+            {
+                return;
+            }
+
+            ClusterUserSync? request;
+
+            try
+            {
+                request = JsonSerializer.Deserialize<ClusterUserSync>(body, ClusterJson.Options);
+            }
+            catch (JsonException)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            if (request?.Users is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            users.ReplaceAll(request.Users);
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        });
+
+        app.MapPost("/internal/cluster/users/snapshot", async context =>
+        {
+            var body = await ReadBodyAsync(context);
+
+            if (body is null)
+            {
+                return;
+            }
+
+            if (!Verify(context, router.Secret, body))
+            {
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(
+                new ClusterUserSync(users.List()),
+                ClusterJson.Options);
         });
 
         app.MapPost("/internal/cluster/session/claim", async context =>

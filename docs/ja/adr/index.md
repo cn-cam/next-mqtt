@@ -15,5 +15,6 @@
 | [0011](0011-consistency.md) | 一貫性と障害時の意味 |
 | [0012](0012-storage-format-versioning.md) | すべてのディスク形式にバージョン |
 | [0013](0013-plugin-reload.md) | プラグインの原子的リロードと有界ライフサイクル |
+| [0014](0014-dashboard-managed-users.md) | ダッシュボード管理口座とファイルユーザーストア |
 
 英語版 ADR が正です。各 ADR の要約は同じ構成を保ちます。

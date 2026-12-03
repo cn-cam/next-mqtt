@@ -17,11 +17,11 @@ const documented = new Set()
 const implemented = new Set()
 
 for (const line of docs.split(/\r?\n/)) {
-  const match = /^\| (GET|POST|DELETE) \| `([^`]+)` \|/.exec(line)
+  const match = /^\| (GET|POST|PUT|DELETE) \| `([^`]+)` \|/.exec(line)
   if (match) documented.add(`${match[1]} ${match[2]}`)
 }
 
-for (const match of endpoints.matchAll(/method:\s*'(GET|POST|DELETE)',\s*\r?\n\s*path:\s*'([^']+)'/g)) {
+for (const match of endpoints.matchAll(/method:\s*'(GET|POST|PUT|DELETE)',\s*\r?\n\s*path:\s*'([^']+)'/g)) {
   implemented.add(`${match[1]} ${match[2]}`)
 }
 

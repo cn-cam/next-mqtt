@@ -81,7 +81,8 @@ ephemeral signing key. Set a stable secret on every node.
 
 You need at least one MQTT credential source:
 
-- local users under `Authentication:Users`, or
+- local users created in **System → Users**, or seeded from
+  `Authentication:Users` on the first start, or
 - a JWT secret under `Authentication:Jwt:Secret`.
 
 The dashboard admin password is not an MQTT credential.
