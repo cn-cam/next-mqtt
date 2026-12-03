@@ -84,6 +84,8 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | POST | `/api/v1/users` | MQTT 口座を作成 |
 | PUT | `/api/v1/users/{username}` | MQTT 口座を更新 |
 | DELETE | `/api/v1/users/{username}` | MQTT 口座を削除 |
+| GET | `/api/v1/acl` | 既定ポリシーと順序付き ACL ルールを取得 |
+| PUT | `/api/v1/acl` | 既定ポリシーと順序付き ACL ルールを置換 |
 | GET | `/api/v1/config` | 有効な安全設定 |
 | GET | `/metrics` | Prometheus 形式 |
 
@@ -200,6 +202,54 @@ Content-Type: application/json
 口座は `Storage:Users:Path`（既定 `data/users.json`）に保存され、認証器が CONNECT
 のたびに読むため、再起動なしで反映されます。パスワードハッシュは返しません。クラスタ
 では変更を処理したノードが署名付きクラスタ経路で全口座をオンラインピアへ送ります。
+
+### ACL
+
+ACL エンドポイントは組み込み認可器が使う公開・購読ルールを管理します。ダッシュボード
+の **システム → ACL** ページも同じ API を使います。
+
+```http
+GET /api/v1/acl
+```
+
+```json
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    {
+      "effect": "allow",
+      "action": "both",
+      "topic": "devices/${clientid}/#",
+      "username": "device-*"
+    }
+  ]
+}
+```
+
+`PUT /api/v1/acl` はドキュメント全体を一度に置換し、順序を決定的に保ちます：
+
+```http
+PUT /api/v1/acl
+Content-Type: application/json
+
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    { "effect": "deny", "action": "publish", "topic": "audit/#" },
+    { "effect": "allow", "action": "both", "topic": "devices/${username}/#" }
+  ]
+}
+```
+
+ルールは上から順に評価され、最初に一致したルールが適用されます。どれも一致しない場合は
+既定ポリシーを使います。`effect` は `allow` または `deny`、`action` は `publish`、
+`subscribe`、`both` で、トピックには `${username}` と `${clientid}` を使えます。
+ユーザー名とクライアント ID は `*` と `?` の glob に対応し、最大 1,000 ルールです。
+
+ドキュメントは `Storage:Acl:Path`（既定 `data/acl.json`）に保存され、認可器は検査の
+たびに最新スナップショットを読みます。クラスタでは変更を処理したノードが署名付き経路で
+全ルールをオンラインピアへ送ります。カスタムプラグイン認可器が読み込まれている間は
+そちらが優先され、アンロード後に組み込みルールが再び有効になります。
 
 ### クライアント一覧
 

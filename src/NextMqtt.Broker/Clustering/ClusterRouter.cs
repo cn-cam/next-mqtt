@@ -45,8 +45,13 @@ public sealed class ClusterRouter : IClusterRouter
     /// <summary>Set once the user set has been pulled from a peer.</summary>
     /// <remarks>只在本地账号文件为空时拉取一次，避免覆盖已有账号。</remarks>
     private int _usersSynced;
+    /// <summary>Set once the ACL set has been pulled from a peer.</summary>
+    /// <remarks>只在本次进程新建 ACL 文件时拉取一次。</remarks>
+    private int _aclSynced;
     /// <summary>Runtime account store used for join-time recovery, or null when disabled.</summary>
     private readonly IUserStore? _users;
+    /// <summary>Runtime ACL store used for join-time recovery, or null when disabled.</summary>
+    private readonly IAclRuleStore? _acl;
     /// <summary>Heartbeat loop task, awaited during stop.</summary>
     private Task? _loop;
     /// <summary>Broker used to route inbound forwards and read local filters.</summary>
@@ -76,16 +81,19 @@ public sealed class ClusterRouter : IClusterRouter
     /// <param name="logger">Logger for heartbeat and forwarding failures.</param>
     /// <param name="httpClient">Client used for heartbeats and publish forwarding.</param>
     /// <param name="users">Account store recovered from a peer when it is empty.</param>
+    /// <param name="acl">ACL store recovered from a peer when the file is new.</param>
     public ClusterRouter(
         ClusterOptions options,
         ILogger<ClusterRouter> logger,
         HttpClient httpClient,
-        IUserStore? users = null)
+        IUserStore? users = null,
+        IAclRuleStore? acl = null)
     {
         _options = options;
         _logger = logger;
         _httpClient = httpClient;
         _users = users;
+        _acl = acl;
     }
 
     /// <summary>True when a cluster secret and node id are configured.</summary>
@@ -939,6 +947,13 @@ public sealed class ClusterRouter : IClusterRouter
         {
             _ = Task.Run(() => SyncUsersAsync(_lifetime.Token), CancellationToken.None);
         }
+
+        if (Volatile.Read(ref _aclSynced) == 0
+            && _members.Count > 1
+            && Interlocked.Exchange(ref _aclSynced, 1) == 0)
+        {
+            _ = Task.Run(() => SyncAclAsync(_lifetime.Token), CancellationToken.None);
+        }
     }
 
     /// <summary>Asks peers whether they hold a session and takes it over.</summary>
@@ -1071,6 +1086,54 @@ public sealed class ClusterRouter : IClusterRouter
             .ConfigureAwait(false);
 
         _logger.LogInformation("Synchronized {Count} user account(s) to {Peers} peer(s)", users.Count, peers.Count);
+    }
+
+    /// <summary>Pushes the full ACL rule set to every live peer.</summary>
+    /// <remarks>
+    /// 管理端只改本地文件；失败只记录 Debug，下一次规则变更会再次覆盖。
+    /// 规则顺序原样传输，接收端不会重新排序。
+    /// </remarks>
+    /// <param name="settings">Authoritative default policy and ordered rules.</param>
+    /// <param name="cancellationToken">Cancels the fan-out.</param>
+    public async Task BroadcastAclAsync(
+        AclSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (!Enabled || _self is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var timeout = TimeSpan.FromSeconds(_options.NodeTimeoutSeconds);
+        var peers = _members.Values
+            .Where(member => member.NodeId != _self.NodeId && member.Status(now, timeout) == "alive")
+            .ToList();
+
+        if (peers.Count == 0)
+        {
+            return;
+        }
+
+        var request = new ClusterAclSync(settings);
+
+        await Parallel.ForEachAsync(
+            peers,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 8,
+                CancellationToken = cancellationToken,
+            },
+            async (peer, token) => await PostAsync<ClusterAclSync, object>(
+                peer.AdvertiseUrl,
+                "/internal/cluster/acl",
+                request,
+                token).ConfigureAwait(false))
+            .ConfigureAwait(false);
+
+        _logger.LogInformation("Synchronized {Count} ACL rule(s) to {Peers} peer(s)", settings.Rules.Count, peers.Count);
     }
 
     /// <summary>True when this node pushes session replicas to its peers.</summary>
@@ -1321,6 +1384,56 @@ public sealed class ClusterRouter : IClusterRouter
             catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning(ex, "User snapshot from {Peer} could not be applied", baseUrl);
+            }
+        }
+    }
+
+    /// <summary>Pulls the ACL set from a live peer when this process created the file.</summary>
+    /// <remarks>
+    /// 新节点使用空数据目录时从在线节点恢复 ACL。已有文件或已处理过管理端变更时
+    /// 保持本地为准，避免加入节点覆盖正在运行的规则。
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the request on shutdown.</param>
+    private async Task SyncAclAsync(CancellationToken cancellationToken)
+    {
+        if (_acl is null || _self is null || !_acl.IsNew)
+        {
+            return;
+        }
+
+        foreach (var baseUrl in AlivePeerUrls())
+        {
+            try
+            {
+                var snapshot = await PostAsync<ClusterHeartbeatRequest, ClusterAclSync>(
+                    baseUrl,
+                    "/internal/cluster/acl/snapshot",
+                    new ClusterHeartbeatRequest(
+                        _self.NodeId,
+                        _self.AdvertiseUrl,
+                        DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                        []),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (snapshot is null)
+                {
+                    continue;
+                }
+
+                _acl.Replace(snapshot.Settings);
+                _logger.LogInformation(
+                    "Synchronised {Count} ACL rule(s) from {Peer}",
+                    _acl.Current.Rules.Count,
+                    baseUrl);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                _logger.LogWarning(ex, "ACL snapshot from {Peer} could not be applied", baseUrl);
             }
         }
     }

@@ -34,7 +34,7 @@ openssl rand -base64 32
 ### MQTT access
 
 - [ ] Disable anonymous access.
-- [ ] Deny by default and add explicit ACL rules.
+- [ ] Deny by default and manage explicit ACL rules in **System → ACL**.
 - [ ] Require TLS for clients outside a trusted network.
 - [ ] Set per-session limits appropriate to your memory budget.
 - [ ] Consider a gateway that enforces connection rate limits.

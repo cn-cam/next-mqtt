@@ -84,6 +84,8 @@ Errors use a stable shape:
 | POST | `/api/v1/users` | Create an MQTT account |
 | PUT | `/api/v1/users/{username}` | Update an MQTT account |
 | DELETE | `/api/v1/users/{username}` | Delete an MQTT account |
+| GET | `/api/v1/acl` | Read the default policy and ordered ACL rules |
+| PUT | `/api/v1/acl` | Replace the default policy and ordered ACL rules |
 | GET | `/api/v1/config` | Effective safe configuration |
 | GET | `/metrics` | Prometheus exposition |
 
@@ -205,6 +207,58 @@ reloaded by the authenticator on every CONNECT, so changes apply immediately
 without a restart. Password hashes are never returned. In a cluster the node
 that handled the change pushes the full account set to its live peers over the
 signed cluster channel.
+
+### ACL
+
+The ACL endpoints manage the ordered publish and subscribe rules used by the
+built-in authorizer. The dashboard **System → ACL** page uses the same API.
+
+```http
+GET /api/v1/acl
+```
+
+```json
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    {
+      "effect": "allow",
+      "action": "both",
+      "topic": "devices/${clientid}/#",
+      "username": "device-*"
+    }
+  ]
+}
+```
+
+`PUT /api/v1/acl` replaces the whole document in one atomic step, which keeps
+the order deterministic:
+
+```http
+PUT /api/v1/acl
+Content-Type: application/json
+
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    { "effect": "deny", "action": "publish", "topic": "audit/#" },
+    { "effect": "allow", "action": "both", "topic": "devices/${username}/#" }
+  ]
+}
+```
+
+Rules are evaluated from top to bottom; the first matching rule decides and the
+default policy applies when none match. `effect` is `allow` or `deny`, `action`
+is `publish`, `subscribe` or `both`, and the topic supports `${username}` and
+`${clientid}`. Username and client id accept `*` and `?` globs. A maximum of
+1,000 rules is accepted.
+
+The document is stored in `Storage:Acl:Path` (default `data/acl.json`) and the
+authorizer reads the latest snapshot on every check, so changes apply without a
+restart. In a cluster the node that handled the change pushes the full rule set
+to its live peers over the signed channel. A custom plugin authorizer takes
+precedence while it is loaded; the built-in rules remain stored and become
+active again when the plugin is unloaded.
 
 ### List clients
 

@@ -39,6 +39,7 @@ const groups = computed(() => [
       { name: 'cluster', label: t('nav.cluster'), icon: 'cluster' },
       { name: 'plugins', label: t('nav.plugins'), icon: 'plugins' },
       { name: 'users', label: t('nav.users'), icon: 'key' },
+      { name: 'acl', label: t('nav.acl'), icon: 'shield' },
       { name: 'api-console', label: t('nav.apiConsole'), icon: 'terminal' },
       { name: 'logs', label: t('nav.logs'), icon: 'logs' },
       { name: 'settings', label: t('nav.settings'), icon: 'settings' },

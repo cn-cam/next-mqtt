@@ -192,6 +192,11 @@ public sealed record ClusterPublishBatchResponse(int Applied, int Skipped);
 /// <param name="Users">Authoritative accounts, including password hashes.</param>
 public sealed record ClusterUserSync(IReadOnlyList<UserAccount> Users);
 
+/// <summary>Full ACL rule set pushed from the node that handled an admin change.</summary>
+/// <remarks>规则顺序会原样保留，接收端以这份快照覆盖本地文件。</remarks>
+/// <param name="Settings">Authoritative default policy and ordered rules.</param>
+public sealed record ClusterAclSync(AclSettings Settings);
+
 /// <summary>One retained message sent to a node that just joined.</summary>
 /// <remarks>用于新节点补齐保留消息；时间戳原样保留，才能继续按 last-write-wins 合并。</remarks>
 /// <param name="Topic">Topic the value is stored under.</param>

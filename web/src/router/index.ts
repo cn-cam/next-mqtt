@@ -70,6 +70,12 @@ const router = createRouter({
           meta: { title: 'nav.users' },
         },
         {
+          path: 'acl',
+          name: 'acl',
+          component: () => import('../views/AclView.vue'),
+          meta: { title: 'nav.acl' },
+        },
+        {
           path: 'api-console',
           name: 'api-console',
           component: () => import('../views/ApiConsoleView.vue'),

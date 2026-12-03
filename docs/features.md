@@ -59,7 +59,7 @@ Legend: ✅ implemented · ⚠️ partial or with documented limits · ❌ not i
 | PBKDF2-SHA256 passwords | ✅ | Versioned hash format, 210k iterations |
 | HS256 JWT | ✅ | `exp`, `nbf`, issuer, audience, roles |
 | Anonymous access | ✅ | Explicit opt-in only |
-| Topic ACL | ✅ | Ordered rules, identity placeholders, globs |
+| Topic ACL | ✅ | Ordered rules, identity placeholders, globs, dashboard-managed |
 | Retained-read ACL checks | ✅ | Checked again at delivery time |
 | TLS | ✅ | MQTT, dashboard/WSS, optional certificate hot reload |
 | Dashboard token auth | ✅ | HS256 bearer tokens |

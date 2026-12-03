@@ -179,7 +179,17 @@ IUserStore CreateUserStore()
         storageOptions.Users.Mode == StorageMode.File ? storageOptions.Users.Path : null,
         seed);
 }
-var builtinAuthorizer = new TopicAuthorizer(aclOptions);
+
+var aclStore = CreateAclStore();
+var builtinAuthorizer = new StoreTopicAuthorizer(aclStore);
+builder.Services.AddSingleton<IAclRuleStore>(aclStore);
+
+/// <summary>Builds the runtime ACL store and seeds it from configuration.</summary>
+/// <remarks>规则文件只在首次创建时使用 Acl 配置，之后以文件为准。</remarks>
+IAclRuleStore CreateAclStore() => new AclStore(
+    storageOptions.Acl.Mode == StorageMode.File ? storageOptions.Acl.Path : null,
+    aclOptions);
+
 var switchableAuthenticator = new SwitchableAuthenticator(builtinAuthenticator);
 var switchableAuthorizer = new SwitchableAuthorizer(builtinAuthorizer);
 
@@ -204,7 +214,8 @@ builder.Services.AddSingleton(sp => new ClusterRouter(
     clusterOptions,
     sp.GetRequiredService<ILogger<ClusterRouter>>(),
     sp.GetRequiredService<HttpClient>(),
-    sp.GetRequiredService<IUserStore>()));
+    sp.GetRequiredService<IUserStore>(),
+    sp.GetRequiredService<IAclRuleStore>()));
 builder.Services.AddSingleton<IClusterRouter>(sp => sp.GetRequiredService<ClusterRouter>());
 
 if (storageOptions.Retained.Mode == StorageMode.File)
@@ -423,7 +434,7 @@ app.UseStaticFiles();
 
 if (clusterRouter.Enabled)
 {
-    ClusterEndpoints.Map(app, clusterRouter, broker, userStore);
+    ClusterEndpoints.Map(app, clusterRouter, broker, userStore, aclStore);
 }
 
 var dashboardDist = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist"));
@@ -745,6 +756,45 @@ api.MapDelete("/users/{username}", async (
     return Results.NoContent();
 });
 
+api.MapGet("/acl", (IAclRuleStore store) => Results.Ok(ToAclInfo(store.Current)));
+
+api.MapPut("/acl", async (
+    AclUpdateRequest? request,
+    IAclRuleStore store,
+    ClusterRouter cluster,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken) =>
+{
+    if (!TryParseAcl(request, out var settings, out var error))
+    {
+        return Results.BadRequest(new ApiError("invalid_acl", error));
+    }
+
+    try
+    {
+        store.Replace(settings);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new ApiError("invalid_acl", ex.Message));
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return Results.Problem(
+            title: "ACL update failed",
+            detail: ex.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    logger.LogInformation(
+        "ACL updated with {Count} rule(s), default policy {Policy}",
+        store.Current.Rules.Count,
+        store.Current.DefaultPolicy);
+
+    await cluster.BroadcastAclAsync(store.Current, cancellationToken).ConfigureAwait(false);
+    return Results.Ok(ToAclInfo(store.Current));
+});
+
 api.MapGet("/backup", (MqttBroker b) => Results.Ok(b.CreateBackup()));
 
 api.MapPost("/backup", (MqttBroker b, BrokerBackup backup) =>
@@ -849,6 +899,99 @@ static UserInfo ToUserInfo(UserAccount account) => new(
     account.Enabled,
     account.CreatedAt,
     account.UpdatedAt);
+
+/// <summary>Projects ACL settings into the API response shape.</summary>
+/// <remarks>枚举使用小写字符串，便于控制台直接绑定。</remarks>
+/// <param name="settings">Current ACL snapshot.</param>
+static AclInfo ToAclInfo(AclSettings settings) => new(
+    settings.DefaultPolicy.ToString().ToLowerInvariant(),
+    settings.Rules
+        .Select(rule => new AclRuleInfo(
+            rule.Effect.ToString().ToLowerInvariant(),
+            rule.Action.ToString().ToLowerInvariant(),
+            rule.Topic,
+            rule.Username,
+            rule.ClientId))
+        .ToArray());
+
+/// <summary>Parses and validates an ACL update request.</summary>
+/// <remarks>字符串枚举不区分大小写；主题过滤器由存储层做最终 MQTT 校验。</remarks>
+/// <param name="request">Request body, or null when no body was sent.</param>
+/// <param name="settings">Parsed settings when validation succeeds.</param>
+/// <param name="error">Human-readable reason when parsing fails.</param>
+static bool TryParseAcl(AclUpdateRequest? request, out AclSettings settings, out string error)
+{
+    settings = new AclSettings(AclDefaultPolicy.Deny, Array.Empty<AclRule>());
+
+    if (request is null)
+    {
+        error = "ACL request body is required.";
+        return false;
+    }
+
+    if (!Enum.TryParse<AclDefaultPolicy>(request.DefaultPolicy, ignoreCase: true, out var policy)
+        || !Enum.IsDefined(policy))
+    {
+        error = "ACL default policy must be allow or deny.";
+        return false;
+    }
+
+    var rules = new List<AclRule>();
+
+    if (request.Rules is not null)
+    {
+        foreach (var rule in request.Rules)
+        {
+            if (rule is null)
+            {
+                error = "ACL rules must not contain null entries.";
+                return false;
+            }
+
+            if (!Enum.TryParse<AclEffect>(rule.Effect, ignoreCase: true, out var effect)
+                || !Enum.IsDefined(effect))
+            {
+                error = "ACL effect must be allow or deny.";
+                return false;
+            }
+
+            if (!Enum.TryParse<AclAction>(rule.Action, ignoreCase: true, out var action)
+                || !Enum.IsDefined(action))
+            {
+                error = "ACL action must be publish, subscribe or both.";
+                return false;
+            }
+
+            var topic = rule.Topic?.Trim() ?? string.Empty;
+
+            if (topic.Length == 0)
+            {
+                error = "ACL topic filter must not be empty.";
+                return false;
+            }
+
+            rules.Add(new AclRule(
+                effect,
+                action,
+                topic,
+                NormalizeGlob(rule.Username),
+                NormalizeGlob(rule.ClientId)));
+        }
+    }
+
+    if (!AclStore.TryNormalize(new AclSettings(policy, rules), out var normalized, out error))
+    {
+        return false;
+    }
+
+    settings = normalized;
+    return true;
+}
+
+/// <summary>Treats a blank glob as no restriction.</summary>
+/// <param name="value">Raw glob from the request.</param>
+static string? NormalizeGlob(string? value)
+    => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
 /// <summary>Trims, de-duplicates and bounds the role list from a request.</summary>
 /// <param name="roles">Requested roles, or null.</param>

@@ -84,6 +84,8 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | POST | `/api/v1/users` | MQTT 계정 생성 |
 | PUT | `/api/v1/users/{username}` | MQTT 계정 수정 |
 | DELETE | `/api/v1/users/{username}` | MQTT 계정 삭제 |
+| GET | `/api/v1/acl` | 기본 정책과 순서가 있는 ACL 규칙 조회 |
+| PUT | `/api/v1/acl` | 기본 정책과 순서가 있는 ACL 규칙 교체 |
 | GET | `/api/v1/config` | 적용 중인 안전 설정 |
 | GET | `/metrics` | Prometheus 형식 |
 
@@ -199,6 +201,54 @@ Content-Type: application/json
 계정은 `Storage:Users:Path`(기본 `data/users.json`)에 저장되고 인증기가 CONNECT마다
 읽으므로 재시작 없이 적용됩니다. 비밀번호 해시는 반환하지 않습니다. 클러스터에서는
 변경을 처리한 노드가 서명된 클러스터 경로로 전체 계정을 온라인 피어에 전송합니다.
+
+### ACL
+
+ACL 엔드포인트는 내장 인가자가 사용하는 발행·구독 규칙을 관리합니다. 대시보드의
+**시스템 → ACL** 페이지도 같은 API를 호출합니다.
+
+```http
+GET /api/v1/acl
+```
+
+```json
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    {
+      "effect": "allow",
+      "action": "both",
+      "topic": "devices/${clientid}/#",
+      "username": "device-*"
+    }
+  ]
+}
+```
+
+`PUT /api/v1/acl`은 문서 전체를 한 번에 교체하여 순서를 결정적으로 유지합니다:
+
+```http
+PUT /api/v1/acl
+Content-Type: application/json
+
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    { "effect": "deny", "action": "publish", "topic": "audit/#" },
+    { "effect": "allow", "action": "both", "topic": "devices/${username}/#" }
+  ]
+}
+```
+
+규칙은 위에서 아래로 평가되며 첫 번째 일치 규칙이 적용됩니다. 모두 일치하지 않으면 기본
+정책을 사용합니다. `effect`는 `allow` 또는 `deny`, `action`은 `publish`, `subscribe`,
+`both`이며 토픽에는 `${username}`과 `${clientid}`를 사용할 수 있습니다. 사용자 이름과
+클라이언트 ID는 `*`와 `?` glob을 지원하고 최대 1,000개 규칙을 허용합니다.
+
+문서는 `Storage:Acl:Path`(기본 `data/acl.json`)에 저장되고 인가자는 검사할 때마다 최신
+스냅숏을 읽으므로 재시작 없이 적용됩니다. 클러스터에서는 변경을 처리한 노드가 서명된
+경로로 전체 규칙을 온라인 피어에 전송합니다. 사용자 플러그인 인가자가 로드되어 있는
+동안에는 플러그인이 우선하며, 언로드 후 내장 규칙이 다시 적용됩니다.
 
 ### 클라이언트 목록
 

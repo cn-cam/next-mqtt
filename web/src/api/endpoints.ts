@@ -146,6 +146,19 @@ export const apiEndpoints: ApiEndpoint[] = [
   },
   {
     method: 'GET',
+    path: '/api/v1/acl',
+    description: 'Read the default policy and ordered ACL rules',
+    auth: true,
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/acl',
+    description: 'Replace the default policy and ordered ACL rules',
+    auth: true,
+    body: '{\n  "defaultPolicy": "deny",\n  "rules": [\n    {\n      "effect": "allow",\n      "action": "both",\n      "topic": "devices/${clientid}/#",\n      "username": "device-*"\n    }\n  ]\n}',
+  },
+  {
+    method: 'GET',
     path: '/api/v1/config',
     description: 'Effective safe configuration',
     auth: true,

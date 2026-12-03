@@ -112,6 +112,11 @@ ACL rules live under `Acl`:
 }
 ```
 
+Rules can be edited in the dashboard **System → ACL** page or with
+`PUT /api/v1/acl`. `Acl` settings seed the rule file the first time it is
+created; after that the file is authoritative. Changes apply to the next
+authorization check without a restart.
+
 ### Semantics
 
 - Rules are ordered; the first rule whose action and identity globs match

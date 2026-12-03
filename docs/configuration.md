@@ -363,6 +363,33 @@ without changing the authenticator, the admin API or the dashboard. The file
 backend is the default because it has no native dependency and is easy to back
 up with the other files under `data/`.
 
+### ACL storage
+
+The ordered ACL document is file-backed by default. The dashboard **System → ACL**
+page and `PUT /api/v1/acl` replace it atomically.
+
+```json
+{
+  "Storage": {
+    "Acl": {
+      "Mode": "File",
+      "Path": "data/acl.json"
+    }
+  }
+}
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `Mode` | `File` | `File` keeps rules across restarts; `Memory` is for demos |
+| `Path` | `data/acl.json` | ACL file; missing parent directories are created |
+
+`Acl:DefaultPolicy` and `Acl:Rules` seed the file the first time it is created.
+After that the file is authoritative, so changing rules in the dashboard is not
+overwritten by a restart. The authorizer reads the latest snapshot on every
+check; a cluster node pushes changes to its live peers and a node that starts
+with a newly created file pulls the set from a live peer.
+
 ## Backups
 
 `GET /api/v1/backup` returns a portable JSON document with retained messages and
@@ -607,6 +634,10 @@ superuser status (`admin`) and can be used by future policy modules.
   }
 }
 ```
+
+Prefer the dashboard **System → ACL** page or `PUT /api/v1/acl` for changes.
+`Acl:DefaultPolicy` and `Acl:Rules` seed the ACL file only on first creation;
+after that the file is authoritative. See [ACL storage](#acl-storage).
 
 Rules are evaluated in order; the first matching rule decides. A rule matches
 when its `Action`, `Username` and `ClientId` globs match. Supported

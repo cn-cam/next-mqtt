@@ -35,6 +35,10 @@ storage:
     # clears the file. Use a persistent volume for long-term retention.
     mode: file
     path: /app/data/users.json
+  acl:
+    # Dashboard-managed ACL rules; same emptyDir caveat as users.
+    mode: file
+    path: /app/data/acl.json
 
 cluster:
   enabled: true

@@ -91,3 +91,29 @@ public sealed record UpdateUserRequest(
     string[]? Roles = null,
     bool? IsSuperuser = null,
     bool? Enabled = null);
+
+/// <summary>One ACL rule in the management API.</summary>
+/// <remarks>枚举以 <c>allow</c>/<c>deny</c>、<c>publish</c>/<c>subscribe</c>/<c>both</c> 返回。</remarks>
+/// <param name="Effect">Allow or deny.</param>
+/// <param name="Action">Publish, subscribe or both.</param>
+/// <param name="Topic">Topic filter with optional placeholders.</param>
+/// <param name="Username">Optional username glob.</param>
+/// <param name="ClientId">Optional client identifier glob.</param>
+public sealed record AclRuleInfo(
+    string Effect,
+    string Action,
+    string Topic,
+    string? Username = null,
+    string? ClientId = null);
+
+/// <summary>Current default policy and ordered ACL rules.</summary>
+/// <remarks>规则顺序就是求值顺序，第一条匹配的规则生效。</remarks>
+/// <param name="DefaultPolicy">Policy used when no rule matches.</param>
+/// <param name="Rules">Rules in evaluation order.</param>
+public sealed record AclInfo(string DefaultPolicy, AclRuleInfo[] Rules);
+
+/// <summary>Body for replacing the whole ACL rule set.</summary>
+/// <remarks>一次替换保证顺序与服务端快照一致，避免逐条修改出现中间状态。</remarks>
+/// <param name="DefaultPolicy">Policy used when no rule matches.</param>
+/// <param name="Rules">New rules in evaluation order; null means an empty list.</param>
+public sealed record AclUpdateRequest(string DefaultPolicy, AclRuleInfo[]? Rules);

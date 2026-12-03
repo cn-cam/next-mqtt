@@ -20,6 +20,8 @@ data:
   NEXTMQTT_BROKER__MAXTOPICALIAS: {{ .Values.broker.maxTopicAlias | quote }}
   NEXTMQTT_STORAGE__USERS__MODE: {{ .Values.storage.users.mode | quote }}
   NEXTMQTT_STORAGE__USERS__PATH: {{ .Values.storage.users.path | quote }}
+  NEXTMQTT_STORAGE__ACL__MODE: {{ .Values.storage.acl.mode | quote }}
+  NEXTMQTT_STORAGE__ACL__PATH: {{ .Values.storage.acl.path | quote }}
   NEXTMQTT_CLUSTER__ENABLED: {{ .Values.cluster.enabled | quote }}
   NEXTMQTT_CLUSTER__HEARTBEATSECONDS: {{ .Values.cluster.heartbeatSeconds | quote }}
   NEXTMQTT_CLUSTER__NODETIMEOUTSECONDS: {{ .Values.cluster.nodeTimeoutSeconds | quote }}

@@ -27,6 +27,8 @@ data:
   # the file; use a persistent volume when accounts must survive that.
   NEXTMQTT_STORAGE__USERS__MODE: "file"
   NEXTMQTT_STORAGE__USERS__PATH: "/app/data/users.json"
+  NEXTMQTT_STORAGE__ACL__MODE: "file"
+  NEXTMQTT_STORAGE__ACL__PATH: "/app/data/acl.json"
 
   NEXTMQTT_CLUSTER__ENABLED: "true"
   NEXTMQTT_CLUSTER__HEARTBEATSECONDS: "2"

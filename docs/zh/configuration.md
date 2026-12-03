@@ -330,6 +330,31 @@ NextMQTT，而不是降级覆盖数据。旧版本会跳过 retained 头行并�
 管理 API 或控制台。默认选择文件后端，是因为它没有原生依赖，并且可以和 `data/` 下的
 其他文件一起备份。
 
+### ACL 存储
+
+有序 ACL 文档默认保存到文件。控制台 **系统 → ACL** 页面和 `PUT /api/v1/acl` 会一次
+替换整份文档。
+
+```json
+{
+  "Storage": {
+    "Acl": {
+      "Mode": "File",
+      "Path": "data/acl.json"
+    }
+  }
+}
+```
+
+| 选项 | 默认 | 说明 |
+| --- | --- | --- |
+| `Mode` | `File` | `File` 跨重启保留规则；`Memory` 适合演示 |
+| `Path` | `data/acl.json` | ACL 文件；缺失的父目录会自动创建 |
+
+`Acl:DefaultPolicy` 与 `Acl:Rules` 只在文件首次创建时播种。之后以文件为准，控制台修改
+不会被重启还原。授权器在每次检查时读取最新快照；集群中处理变更的节点会推送给在线
+节点，以新文件启动的节点会从在线节点拉取规则集。
+
 ## 备份
 
 `GET /api/v1/backup` 返回包含保留消息与持久会话的可移植 JSON 文档；
@@ -559,6 +584,10 @@ JWT 认证使用 MQTT 的密码字段。令牌需具备有效的 HS256 签名、
   }
 }
 ```
+
+建议在控制台 **系统 → ACL** 页面或通过 `PUT /api/v1/acl` 修改规则。
+`Acl:DefaultPolicy` 与 `Acl:Rules` 只在 ACL 文件首次创建时播种；之后以文件为准。
+参见上方的“ACL 存储”一节。
 
 规则按顺序求值，第一条匹配的规则生效。`Action`、`Username`、`ClientId` 的 glob
 都匹配时规则才命中。`Topic` 支持 `${username}` 与 `${clientid}` 占位符。

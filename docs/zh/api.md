@@ -83,6 +83,8 @@ TOKEN=$(curl -s http://localhost:8080/api/v1/auth/login \
 | POST | `/api/v1/users` | 创建 MQTT 账号 |
 | PUT | `/api/v1/users/{username}` | 更新 MQTT 账号 |
 | DELETE | `/api/v1/users/{username}` | 删除 MQTT 账号 |
+| GET | `/api/v1/acl` | 读取默认策略与有序 ACL 规则 |
+| PUT | `/api/v1/acl` | 替换默认策略与有序 ACL 规则 |
 | GET | `/api/v1/config` | 生效的安全配置 |
 | GET | `/metrics` | Prometheus 指标 |
 
@@ -193,6 +195,53 @@ Content-Type: application/json
 账号保存在 `Storage:Users:Path`（默认 `data/users.json`），认证器在每次 CONNECT
 时读取，因此修改立即生效，无需重启。API 从不返回密码哈希。集群中处理变更的节点会
 通过签名集群通道把完整账号集合推送给在线节点。
+
+### ACL
+
+ACL 端点管理内置授权器使用的发布与订阅规则。控制台的 **系统 → ACL** 页面使用同一
+组 API。
+
+```http
+GET /api/v1/acl
+```
+
+```json
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    {
+      "effect": "allow",
+      "action": "both",
+      "topic": "devices/${clientid}/#",
+      "username": "device-*"
+    }
+  ]
+}
+```
+
+`PUT /api/v1/acl` 一次替换整个文档，避免逐条修改造成顺序不确定：
+
+```http
+PUT /api/v1/acl
+Content-Type: application/json
+
+{
+  "defaultPolicy": "deny",
+  "rules": [
+    { "effect": "deny", "action": "publish", "topic": "audit/#" },
+    { "effect": "allow", "action": "both", "topic": "devices/${username}/#" }
+  ]
+}
+```
+
+规则从上到下求值，第一条匹配的规则生效；全部不匹配时使用默认策略。`effect` 为
+`allow` 或 `deny`，`action` 为 `publish`、`subscribe` 或 `both`，主题支持
+`${username}` 与 `${clientid}`。用户名和客户端 ID 支持 `*`、`?` 通配符，最多
+1,000 条规则。
+
+文档保存在 `Storage:Acl:Path`（默认 `data/acl.json`），授权器在每次检查时读取最新
+快照，因此修改无需重启即可生效。集群中处理变更的节点会通过签名通道把完整规则集推送
+给在线节点。插件授权器加载期间优先使用插件；插件卸载后，内置规则会重新生效。
 
 ### 客户端列表
 

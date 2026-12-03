@@ -23,6 +23,10 @@ public sealed class StorageOptions
     /// <summary>Runtime-managed MQTT username/password accounts.</summary>
     /// <remarks>默认写文件；账号由管理 API 增删改，配置里的 Users 只在首次播种。</remarks>
     public UserStorageOptions Users { get; set; } = new();
+
+    /// <summary>Dashboard-managed topic ACL rules.</summary>
+    /// <remarks>默认写文件；配置里的 Acl:Rules 只在首次创建文件时播种。</remarks>
+    public AclStorageOptions Acl { get; set; } = new();
 }
 
 /// <summary>Selects between an in-memory store and a durable one.</summary>
@@ -100,4 +104,17 @@ public sealed class UserStorageOptions
     /// <summary>User file location; relative paths resolve against the working directory.</summary>
     /// <remarks>与 retained/session 文件放在同一数据目录，便于统一备份。</remarks>
     public string Path { get; set; } = "data/users.json";
+}
+
+/// <summary>Dashboard-managed topic ACL settings.</summary>
+/// <remarks>文件模式保存默认策略与有序规则；内存模式适合临时演示。</remarks>
+public sealed class AclStorageOptions
+{
+    /// <summary>Memory or file-backed ACL storage.</summary>
+    /// <remarks>生产使用 File 才能保留控制台创建的规则。</remarks>
+    public StorageMode Mode { get; set; } = StorageMode.File;
+
+    /// <summary>ACL file location; relative paths resolve against the working directory.</summary>
+    /// <remarks>与 users.json 放在同一数据目录，便于统一备份。</remarks>
+    public string Path { get; set; } = "data/acl.json";
 }

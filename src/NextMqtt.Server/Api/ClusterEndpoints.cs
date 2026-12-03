@@ -20,11 +20,13 @@ public static class ClusterEndpoints
     /// <param name="router">Router that implements the handlers.</param>
     /// <param name="broker">Broker that owns the retained store.</param>
     /// <param name="users">Runtime account store to synchronize.</param>
+    /// <param name="acl">Runtime ACL store to synchronize.</param>
     public static void Map(
         WebApplication app,
         ClusterRouter router,
         MqttBroker broker,
-        IUserStore users)
+        IUserStore users,
+        IAclRuleStore acl)
     {
         app.MapPost("/internal/cluster/heartbeat", async context =>
         {
@@ -242,6 +244,70 @@ public static class ClusterEndpoints
 
             await context.Response.WriteAsJsonAsync(
                 new ClusterUserSync(users.List()),
+                ClusterJson.Options);
+        });
+
+        app.MapPost("/internal/cluster/acl", async context =>
+        {
+            var body = await ReadBodyAsync(context);
+
+            if (body is null)
+            {
+                return;
+            }
+
+            if (!Verify(context, router.Secret, body))
+            {
+                return;
+            }
+
+            ClusterAclSync? request;
+
+            try
+            {
+                request = JsonSerializer.Deserialize<ClusterAclSync>(body, ClusterJson.Options);
+            }
+            catch (JsonException)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            if (request?.Settings is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            try
+            {
+                acl.Replace(request.Settings);
+            }
+            catch (ArgumentException)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        });
+
+        app.MapPost("/internal/cluster/acl/snapshot", async context =>
+        {
+            var body = await ReadBodyAsync(context);
+
+            if (body is null)
+            {
+                return;
+            }
+
+            if (!Verify(context, router.Secret, body))
+            {
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(
+                new ClusterAclSync(acl.Current),
                 ClusterJson.Options);
         });
 

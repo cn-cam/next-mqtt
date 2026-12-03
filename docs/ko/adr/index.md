@@ -16,5 +16,6 @@
 | [0012](0012-storage-format-versioning.md) | 모든 디스크 형식에 버전 부여 |
 | [0013](0013-plugin-reload.md) | 플러그인 원자적 리로드와 제한된 수명 콜백 |
 | [0014](0014-dashboard-managed-users.md) | 대시보드 관리 계정과 파일 사용자 저장소 |
+| [0015](0015-dashboard-managed-acl.md) | 대시보드 관리 ACL과 라이브 스냅숏 |
 
 영어 ADR이 기준입니다. 각 ADR 요약은 같은 구조를 유지합니다.

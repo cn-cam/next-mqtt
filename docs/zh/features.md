@@ -58,7 +58,7 @@
 | PBKDF2-SHA256 密码 | ✅ | 版本化格式，210k 迭代 |
 | HS256 JWT | ✅ | exp/nbf/issuer/audience/roles |
 | 匿名访问 | ✅ | 必须显式开启 |
-| 主题 ACL | ✅ | 有序规则、身份占位符、glob |
+| 主题 ACL | ✅ | 有序规则、身份占位符、glob、控制台管理 |
 | 保留消息读取 ACL | ✅ | 投递时再次校验 |
 | TLS | ✅ | MQTT、控制台/WSS，支持证书热加载 |
 | 控制台令牌认证 | ✅ | HS256 Bearer |

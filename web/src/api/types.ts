@@ -177,3 +177,19 @@ export interface UpdateUserRequest {
   isSuperuser?: boolean
   enabled?: boolean
 }
+
+export type AclPolicy = 'allow' | 'deny'
+export type AclAction = 'publish' | 'subscribe' | 'both'
+
+export interface AclRule {
+  effect: AclPolicy
+  action: AclAction
+  topic: string
+  username?: string
+  clientId?: string
+}
+
+export interface AclInfo {
+  defaultPolicy: AclPolicy
+  rules: AclRule[]
+}

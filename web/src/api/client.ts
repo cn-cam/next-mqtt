@@ -14,6 +14,7 @@ import type {
   UserInfo,
   CreateUserRequest,
   UpdateUserRequest,
+  AclInfo,
   VersionInfo,
 } from './types'
 
@@ -245,6 +246,17 @@ export const api = {
 
   deleteUser(username: string): Promise<void> {
     return request(`/api/v1/users/${encodeURIComponent(username)}`, { method: 'DELETE' })
+  },
+
+  acl(): Promise<AclInfo> {
+    return request('/api/v1/acl')
+  },
+
+  updateAcl(payload: AclInfo): Promise<AclInfo> {
+    return request('/api/v1/acl', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
   },
 
   logs(params: { level?: string; search?: string; limit?: number } = {}): Promise<LogsInfo> {

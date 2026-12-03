@@ -58,7 +58,7 @@
 | PBKDF2-SHA256 비밀번호 | ✅ | 버전 지정 형식, 210k 반복 |
 | HS256 JWT | ✅ | `exp`, `nbf`, issuer, audience, roles |
 | 익명 접근 | ✅ | 명시적으로 켠 경우만 |
-| 토픽 ACL | ✅ | 순서 있는 규칙, ID 자리표시자, glob |
+| 토픽 ACL | ✅ | 순서 있는 규칙, ID 자리표시자, glob, 대시보드 관리 |
 | retained 읽기 ACL | ✅ | 전달 시 다시 확인 |
 | TLS | ✅ | MQTT, 대시보드/WSS, 인증서 핫 리로드 지원 |
 | 대시보드 토큰 인증 | ✅ | HS256 Bearer |
