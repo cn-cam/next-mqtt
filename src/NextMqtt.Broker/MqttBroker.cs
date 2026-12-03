@@ -56,6 +56,10 @@ public sealed class MqttBroker : IAsyncDisposable
     private Task? _maintenanceTask;
     /// <summary>Set once in dispose so the call is idempotent.</summary>
     private bool _disposed;
+    /// <summary>Serialises concurrent stop calls.</summary>
+    private readonly object _stopGate = new();
+    /// <summary>Shared stop operation; null until the first stop request.</summary>
+    private Task? _stopTask;
 
     /// <summary>Creates the broker facade and restores persisted state.</summary>
     /// <remarks>构造时重放保留消息日志与会话快照，因此调用方应先准备好存储实现。</remarks>
@@ -1230,8 +1234,21 @@ public sealed class MqttBroker : IAsyncDisposable
     }
 
     /// <summary>Stops background loops without disposing session state.</summary>
-    /// <remarks>停心跳与清扫，但保留会话内存，宿主可以先落盘再释放。</remarks>
-    public async Task StopAsync()
+    /// <remarks>
+    /// 停心跳与清扫，但保留会话内存，宿主可以先落盘再释放。
+    /// 并发调用共享同一个停止任务；停止后再次调用会立即完成。
+    /// </remarks>
+    public Task StopAsync()
+    {
+        lock (_stopGate)
+        {
+            return _stopTask ??= StopCoreAsync();
+        }
+    }
+
+    /// <summary>Runs the stop sequence once.</summary>
+    /// <remarks>取消后台循环并等待它们退出，最后落一次副本。</remarks>
+    private async Task StopCoreAsync()
     {
         _lifetime.Cancel();
         await Cluster.StopAsync().ConfigureAwait(false);
