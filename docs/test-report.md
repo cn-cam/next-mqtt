@@ -1,6 +1,6 @@
 # Test report
 
-Verification snapshot for NextMQTT 0.35.0 (2026-12-01). It records what was
+Verification snapshot for NextMQTT 0.36.0 (2026-12-03). It records what was
 checked, what passed and what is deliberately out of scope; performance numbers
 live on the [Benchmarks](/benchmarks) page.
 
@@ -21,6 +21,7 @@ live on the [Benchmarks](/benchmarks) page.
 | P9 | 0.34.0 | Dashboard structure, ADR backfill and SARIF image scan | Complete |
 | P9b | 0.34.1 | Offline restored sessions report `lastSeen` as `connectedAt` | Complete |
 | P10 | 0.35.0 | Compose, Helm and Kustomize parity for single/cluster and Kafka/Rabbit | Complete |
+| P11 | 0.36.0 | Dashboard-managed MQTT accounts with a file-backed store and cluster sync | Complete |
 
 ## Automated checks
 
@@ -28,21 +29,23 @@ live on the [Benchmarks](/benchmarks) page.
 | --- | --- |
 | `dotnet build -c Release` | 0 errors |
 | Core tests | 63 passed |
-| Broker tests | 140 passed |
+| Broker tests | 147 passed |
 | Server tests | 55 passed |
-| Total | 258 passed, 0 failed |
-| Line coverage gate | Passed (67.2% overall) |
+| Total | 265 passed, 0 failed |
+| Line coverage gate | Passed (66.3% overall) |
 | NuGet vulnerability audit | Passed |
 | Image vulnerability scan (CRITICAL) | Passed |
 | Dashboard typecheck and build | Passed |
 | Documentation build (four locales) | Passed |
 | Documentation coverage, structure and i18n | Passed |
-| API surface parity (19 endpoints) | Passed |
+| API surface parity (23 endpoints) | Passed |
 | Compliance scan | Passed |
 
 ## Cross-node verification
 
-Three-node Compose stack on one host, broker image `0.35.0`:
+Transport checks used the three-node Compose stack on one host with broker
+image `0.35.0`; account synchronization was checked on a two-node `0.36.0`
+cluster:
 
 | Test | Result |
 | --- | --- |
@@ -50,6 +53,7 @@ Three-node Compose stack on one host, broker image `0.35.0`:
 | Shared subscription across two nodes, 100 messages | 50 / 50, 100 unique, no duplicates |
 | Session handover across nodes, 25 queued messages | 25 / 25 |
 | 1,000 QoS 1 messages through the TCP data link | 1,000 / 1,000 |
+| Account push and empty-node recovery (two nodes) | 2 / 2 accounts on both nodes |
 
 ## Known limitations
 
