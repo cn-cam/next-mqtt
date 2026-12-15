@@ -7,7 +7,7 @@
   <ItemGroup>
     <!-- Runtime integrations approved by ADR 0007 (Kafka) and ADR 0008 (RabbitMQ). -->
     <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
-    <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
 
     <!-- Test-only dependencies. -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
